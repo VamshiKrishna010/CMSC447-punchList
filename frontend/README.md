@@ -1,5 +1,9 @@
 # PunchList frontend
 
+The `frontend-updates` branch adds a persistent home/project sidebar, tablet icon rail, and accessible mobile navigation drawer. The dashboard includes linked summary cards, recent projects, assignments, the existing work-trends chart, and recent activity sourced from project notifications. `/projects`, `/my-items`, and `/notifications` provide working list views. Project overview uses existing summary data; drawings, members, reports, project settings, and project-wide item management remain explicit placeholders. Reports and project settings require the current project's admin role in navigation and route rendering.
+
+Recent projects use per-user visit history in sessionStorage, falling back to `updated_at` before projects have been visited. Membership still comes from the API. Optional project descriptions are supported, with demo descriptions kept in the mock fixtures. Pending-review tracking is unavailable in the existing three-status API, so its card and destination explicitly report that limit. No additional API endpoints are required. Existing verification results below predate this sidebar update.
+
 Implements the sign-in flow, project dashboard, shared shell, and placeholder routes from [the build spec](../README%20copy.md). Appendix source files and date tests are copied verbatim and excluded from automatic formatting.
 
 ## Run

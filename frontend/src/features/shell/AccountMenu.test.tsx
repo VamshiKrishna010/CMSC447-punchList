@@ -10,7 +10,7 @@ it('signs out from a placeholder and keeps the signed-out banner', async () => {
   await user.type(await screen.findByLabelText('Email'), 'dana.whitfield@umbc.test');
   await user.type(screen.getByLabelText('Password', { exact: true }), 'Retrievers2026');
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
-  await screen.findByRole('heading', { level: 1, name: 'My items' });
+  await screen.findByRole('heading', { level: 1, name: 'My Assignments' });
   await user.click(screen.getByRole('button', { name: 'Account menu for Dana Whitfield' }));
   await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
   expect(await screen.findByText('You signed out.')).toBeInTheDocument();

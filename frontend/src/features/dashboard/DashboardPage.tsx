@@ -1,4 +1,10 @@
-import { PlusIcon } from '@phosphor-icons/react';
+import {
+  PlusIcon,
+  BuildingsIcon,
+  ClipboardTextIcon,
+  ClockIcon,
+  CheckCircleIcon,
+} from '@phosphor-icons/react';
 import { Button } from '../../components/Button';
 import { PageHeader } from '../../components/PageHeader';
 import { isOverdue, summarySentence } from '../../lib/dates';
@@ -7,6 +13,8 @@ import { useAssigned, useProjects } from './api';
 import { AssignedPanel } from './AssignedPanel';
 import { ProjectGrid } from './ProjectGrid';
 import { WorkTrendsPanel } from './WorkTrendsPanel';
+import { SummaryCard } from './SummaryCard';
+import { RecentActivity } from './RecentActivity';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -30,7 +38,7 @@ export function DashboardPage() {
           month: 'long',
           day: 'numeric',
         })}
-        title={title}
+        title="Dashboard"
         actions={
           user?.can_create_projects &&
           !emptyProjects && (
@@ -44,11 +52,50 @@ export function DashboardPage() {
           )
         }
       />
-      <WorkTrendsPanel />
-      <div className="grid gap-6 lg:grid-cols-[380px_1fr] xl:grid-cols-[420px_1fr]">
-        <AssignedPanel />
-        <ProjectGrid />
+      <p className="t-body -mt-3 mb-2 text-graphite">
+        Welcome back, {user?.first_name}. Here’s what’s happening across your projects.
+      </p>
+      <p className="t-meta mb-6 text-graphite">{title}</p>
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          label="Total Projects"
+          value={projects.isSuccess ? projects.data.length : '—'}
+          detail="Projects you belong to"
+          to="/projects"
+          icon={BuildingsIcon}
+        />
+        <SummaryCard
+          label="Open Punch Items"
+          value={
+            projects.isSuccess
+              ? projects.data.reduce((total, project) => total + project.counts.open, 0)
+              : '—'
+          }
+          detail="Across your projects"
+          to="/projects?status=open"
+          icon={ClipboardTextIcon}
+        />
+        <SummaryCard
+          label="My Assigned Items"
+          value={assigned.isSuccess ? active.length : '—'}
+          detail="Your unfinished work"
+          to="/my-items"
+          icon={ClockIcon}
+        />
+        <SummaryCard
+          label="Items Pending Review"
+          value="—"
+          detail="Review data is not available yet"
+          to="/my-items?status=pending_review"
+          icon={CheckCircleIcon}
+        />
       </div>
+      <WorkTrendsPanel />
+      <div className="grid gap-6 xl:grid-cols-[340px_1fr]">
+        <AssignedPanel />
+        <ProjectGrid recent />
+      </div>
+      <RecentActivity />
     </div>
   );
 }

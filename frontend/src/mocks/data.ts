@@ -92,6 +92,13 @@ export function projectsFor(userId: string): ProjectSummary[] {
         {
           id,
           name,
+          description: [
+            'Lab upgrades and trade coordination on the first floor.',
+            'Finish repairs and improvements to student study spaces.',
+            'Final inspections and remaining elevator lobby work.',
+            'Classroom audiovisual installation and finishing work.',
+            'Completed locker room improvements and closeout.',
+          ][index],
           location,
           is_archived,
           my_role,

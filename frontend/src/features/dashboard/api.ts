@@ -6,6 +6,7 @@ import { workTrendsSchema } from './workTrends';
 export const projectSchema = z.object({
   id: z.string(),
   name: z.string(),
+  description: z.string().optional(),
   location: z.string().nullable(),
   is_archived: z.boolean(),
   my_role: z.enum(['admin', 'power_collaborator', 'collaborator']),

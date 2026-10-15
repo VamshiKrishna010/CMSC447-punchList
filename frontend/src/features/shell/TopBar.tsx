@@ -5,21 +5,26 @@ import { IconButton } from '../../components/IconButton';
 import { HelpSheet } from './HelpSheet';
 import { AccountMenu } from './AccountMenu';
 import { NotificationBell } from './NotificationBell';
+import { MobileNavigation } from './MobileNavigation';
 
 export function TopBar() {
   const { pathname } = useLocation();
   const screen =
     pathname === '/'
       ? 'dashboard'
-      : pathname === '/account'
-        ? 'Manage account'
-        : pathname === '/my-items'
-          ? 'My items'
-          : pathname === '/projects/new'
-            ? 'New project'
-            : pathname.includes('/items/')
-              ? 'Punch item'
-              : 'Project';
+      : pathname === '/projects'
+        ? 'My Projects'
+        : pathname === '/notifications'
+          ? 'Notifications'
+          : pathname === '/account'
+            ? 'Manage account'
+            : pathname === '/my-items'
+              ? 'My items'
+              : pathname === '/projects/new'
+                ? 'New project'
+                : pathname.includes('/items/')
+                  ? 'Punch item'
+                  : 'Project';
   return (
     <>
       <a
@@ -28,13 +33,23 @@ export function TopBar() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-10 flex h-15 items-center justify-between bg-ink pr-4 pl-4 text-white sm:pl-6">
-        <Link to="/" className="on-dark flex min-h-11 items-center gap-2">
-          <Mark size={22} onDark />
-          <span className="wdth-125 text-[1.375rem] font-extrabold tracking-[-0.01em]">
-            PunchList
+      <header className="workspace-topbar sticky top-0 z-10 flex h-15 items-center justify-between border-b border-rule bg-paper px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2">
+          <MobileNavigation />
+          <Link
+            to="/"
+            aria-label="PunchList home"
+            className="flex min-h-11 items-center gap-2 md:hidden"
+          >
+            <Mark size={22} />
+            <span className="wdth-125 text-lg font-extrabold tracking-[-0.01em] max-[380px]:hidden">
+              PunchList
+            </span>
+          </Link>
+          <span className="t-meta hidden text-graphite md:block">
+            {screen === 'dashboard' ? 'Workspace / Dashboard' : `Workspace / ${screen}`}
           </span>
-        </Link>
+        </div>
         <nav aria-label="App controls" className="flex items-center gap-1">
           <HelpSheet
             screen={screen}

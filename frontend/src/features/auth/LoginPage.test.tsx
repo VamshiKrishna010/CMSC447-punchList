@@ -44,15 +44,15 @@ describe('Sign in', () => {
   it('redirects to a local next path', async () => {
     renderWithAuth(<AppRoutes />, '/login?next=/my-items');
     await fill('dana.whitfield@umbc.test');
-    expect(await screen.findByRole('heading', { level: 1, name: 'My items' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'My Assignments' }),
+    ).toBeInTheDocument();
   });
   it('ignores protocol-relative next', async () => {
     renderWithAuth(<AppRoutes />, '/login?next=//evil.example');
     await fill('dana.whitfield@umbc.test');
     await waitFor(() =>
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-        '5 items need you. 2 are overdue.',
-      ),
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Dashboard'),
     );
   });
 });

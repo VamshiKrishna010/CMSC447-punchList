@@ -6,22 +6,39 @@ import { Skeleton } from '../../components/Skeleton';
 import { useAuth } from '../auth/AuthContext';
 import { useProjects } from './api';
 import { ProjectTile } from './ProjectTile';
+import { Link, useSearchParams } from 'react-router-dom';
+import { recentProjectIds } from './recentProjects';
 
-export function ProjectGrid() {
+export function ProjectGrid({ recent = false }: { recent?: boolean }) {
+  const [params] = useSearchParams();
   const query = useProjects();
   const { user } = useAuth();
+  const visits = recent && user ? recentProjectIds(user.id) : [];
   const [archived, setArchived] = useState(false);
   const projects = [...(query.data ?? [])].sort(
     (a, b) =>
       Number(a.is_archived) - Number(b.is_archived) || b.updated_at.localeCompare(a.updated_at),
   );
   const archiveCount = projects.filter((project) => project.is_archived).length;
-  const visible = projects.filter((project) => archived || !project.is_archived);
+  const filtered = projects.filter(
+    (project) =>
+      (archived || !project.is_archived) &&
+      (params.get('status') !== 'open' || project.counts.open > 0),
+  );
+  const visible = recent
+    ? [...filtered]
+        .sort((a, b) => {
+          const rank = (id: string) => (visits.includes(id) ? visits.indexOf(id) : visits.length);
+          return rank(a.id) - rank(b.id);
+        })
+        .slice(0, 3)
+    : filtered;
   return (
     <section aria-labelledby="projects-heading" className="min-w-0">
       <div className="mb-3 flex min-h-11 items-center justify-between gap-2">
         <h2 id="projects-heading" className="t-h2">
-          Projects <span className="font-medium text-graphite">{visible.length}</span>
+          {recent ? 'Recent Projects' : 'Projects'}{' '}
+          <span className="font-medium text-graphite">{visible.length}</span>
         </h2>
         {archiveCount > 0 && (
           <Button variant="quiet" aria-pressed={archived} onClick={() => setArchived(!archived)}>
@@ -29,6 +46,19 @@ export function ProjectGrid() {
           </Button>
         )}
       </div>
+      {recent && (
+        <div className="t-meta mb-3 flex items-center justify-between gap-3 text-graphite">
+          <span>
+            {visits.length ? 'Your recent visits, then latest updates' : 'Most recently updated'}
+          </span>
+          <Link to="/projects" className="flex min-h-11 items-center font-semibold text-navigation">
+            View all projects
+          </Link>
+        </div>
+      )}
+      {params.get('status') === 'open' && (
+        <p className="t-meta mb-3 text-graphite">Showing projects with open punch items.</p>
+      )}
       {query.isPending ? (
         <div
           role="status"

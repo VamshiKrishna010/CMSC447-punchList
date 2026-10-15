@@ -16,6 +16,12 @@ export function ProjectTile({ project }: { project: ProjectSummary }) {
       <ProjectThumbnail url={project.thumbnail_url} archived={project.is_archived} />
       <div className="p-4">
         <h3 className="t-title line-clamp-2">{project.name}</h3>
+        {project.description && (
+          <p className="t-meta mt-2 line-clamp-2 text-graphite">{project.description}</p>
+        )}
+        <p className="t-meta mt-2 text-graphite">
+          {project.is_archived ? 'Archived' : 'Active project'}
+        </p>
         <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
           <span className="t-meta min-w-0 flex-1 truncate text-graphite">{project.location}</span>
           <RoleChip role={project.my_role} />
