@@ -9,7 +9,7 @@ import { Button } from '../../components/Button';
 import { PageHeader } from '../../components/PageHeader';
 import { isOverdue, summarySentence } from '../../lib/dates';
 import { useAuth } from '../auth/AuthContext';
-import { useAssigned, useProjects } from './api';
+import { useAssigned, useVisibleProjects } from './api';
 import { AssignedPanel } from './AssignedPanel';
 import { ProjectGrid } from './ProjectGrid';
 import { WorkTrendsPanel } from './WorkTrendsPanel';
@@ -19,7 +19,7 @@ import { RecentActivity } from './RecentActivity';
 export function DashboardPage() {
   const { user } = useAuth();
   const assigned = useAssigned();
-  const projects = useProjects();
+  const projects = useVisibleProjects();
   const active = (assigned.data ?? []).filter((item) => item.status !== 'completed');
   const title = assigned.isPending
     ? 'Loading your assigned items…'

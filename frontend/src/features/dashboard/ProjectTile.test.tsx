@@ -5,6 +5,21 @@ import { projectsFor } from '../../mocks/data';
 import { ProjectTile } from './ProjectTile';
 
 describe('Project tile', () => {
+  it('does not mount drawing thumbnails without a read grant', () => {
+    const project = {
+      ...projectsFor('dana')[0],
+      my_role: 'collaborator' as const,
+      access: undefined,
+      thumbnail_url: '/protected-drawing.png',
+    };
+    const { container } = render(
+      <MemoryRouter>
+        <ProjectTile project={project} />
+      </MemoryRouter>,
+    );
+    expect(container.innerHTML).not.toContain('/protected-drawing.png');
+    expect(screen.getByText('Project workspace')).toBeInTheDocument();
+  });
   it('shows counts, role, caption and overdue square', () => {
     const { container } = render(
       <MemoryRouter>
@@ -25,7 +40,7 @@ describe('Project tile', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('No items yet')).toBeInTheDocument();
-    expect(screen.getByText('No drawings yet')).toBeInTheDocument();
+    expect(screen.getByText('Project workspace')).toBeInTheDocument();
     expect(container.querySelector('.hazard-fine')).not.toBeInTheDocument();
   });
 });

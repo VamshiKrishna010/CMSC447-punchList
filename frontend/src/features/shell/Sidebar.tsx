@@ -14,8 +14,7 @@ import {
 } from '@phosphor-icons/react';
 import { Mark } from '../../components/Mark';
 import { useAuth } from '../auth/AuthContext';
-import { useProjects } from '../dashboard/api';
-import { can } from '../../lib/permissions';
+import { useProjectAccess } from '../projects/useProjectAccess';
 import { ROLE_LABEL } from '../../lib/types';
 
 export function NavigationItem({
@@ -48,8 +47,7 @@ export function NavigationItem({
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation();
   const projectId = /^\/projects\/([^/]+)/.exec(pathname)?.[1];
-  const projects = useProjects();
-  const project = projects.data?.find((item) => item.id === projectId);
+  const { project, permissions } = useProjectAccess(projectId);
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const inProject = !!projectId && projectId !== 'new';
@@ -61,18 +59,26 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/notifications', label: 'Notifications', icon: BellIcon },
     { to: '/account', label: 'Settings', icon: GearIcon },
   ];
-  const projectLinks = [
-    { to: base, label: 'Project Overview', icon: HouseIcon, end: true },
-    { to: `${base}/items`, label: 'Punch Items', icon: ClipboardTextIcon },
-    { to: `${base}/drawings`, label: 'Drawings & Pins', icon: MapTrifoldIcon },
-    { to: `${base}/members`, label: 'Project Members', icon: UsersIcon },
-    ...(project && can(project.my_role, 'export.run')
-      ? [{ to: `${base}/reports`, label: 'Reports', icon: ChartBarIcon }]
-      : []),
-    ...(project && can(project.my_role, 'project.manage')
-      ? [{ to: `${base}/settings`, label: 'Project Settings', icon: GearIcon }]
-      : []),
-  ];
+  const projectLinks = !project
+    ? []
+    : [
+        { to: base, label: 'Project Overview', icon: HouseIcon, end: true },
+        permissions.canViewAllItems
+          ? { to: `${base}/items`, label: 'Punch Items', icon: ClipboardTextIcon }
+          : { to: `${base}/my-items`, label: 'My Assigned Items', icon: ClipboardTextIcon },
+        ...(permissions.canViewDrawings
+          ? [{ to: `${base}/drawings`, label: 'Drawings & Pins', icon: MapTrifoldIcon }]
+          : []),
+        ...(permissions.canViewMembers
+          ? [{ to: `${base}/members`, label: 'Project Members', icon: UsersIcon }]
+          : []),
+        ...(permissions.canReadReports
+          ? [{ to: `${base}/reports`, label: 'Reports', icon: ChartBarIcon }]
+          : []),
+        ...(permissions.canManagePermissions
+          ? [{ to: `${base}/settings`, label: 'Project Settings', icon: GearIcon }]
+          : []),
+      ];
   return (
     <div className="sidebar-content">
       <Link to="/" onClick={onNavigate} className="sidebar-brand" aria-label="PunchList home">
@@ -118,11 +124,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 {user.first_name} {user.last_name}
               </span>
               <span className="t-label block text-graphite">
-                {project
-                  ? ROLE_LABEL[project.my_role]
-                  : user.can_create_projects
-                    ? 'Project Admin'
-                    : 'Project member'}
+                {project ? ROLE_LABEL[project.my_role] : user.company.name}
               </span>
             </span>
           </Link>

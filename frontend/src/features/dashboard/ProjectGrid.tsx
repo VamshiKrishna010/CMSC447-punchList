@@ -4,18 +4,18 @@ import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Skeleton } from '../../components/Skeleton';
 import { useAuth } from '../auth/AuthContext';
-import { useProjects } from './api';
+import { useVisibleProjects } from './api';
 import { ProjectTile } from './ProjectTile';
 import { Link, useSearchParams } from 'react-router-dom';
 import { recentProjectIds } from './recentProjects';
 
 export function ProjectGrid({ recent = false }: { recent?: boolean }) {
   const [params] = useSearchParams();
-  const query = useProjects();
+  const query = useVisibleProjects();
   const { user } = useAuth();
   const visits = recent && user ? recentProjectIds(user.id) : [];
   const [archived, setArchived] = useState(false);
-  const projects = [...(query.data ?? [])].sort(
+  const projects = [...(query.isSuccess ? query.data : [])].sort(
     (a, b) =>
       Number(a.is_archived) - Number(b.is_archived) || b.updated_at.localeCompare(a.updated_at),
   );

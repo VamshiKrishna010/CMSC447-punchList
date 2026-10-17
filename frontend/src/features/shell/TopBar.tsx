@@ -17,7 +17,7 @@ export function TopBar() {
         : pathname === '/notifications'
           ? 'Notifications'
           : pathname === '/account'
-            ? 'Manage account'
+            ? 'Settings'
             : pathname === '/my-items'
               ? 'My items'
               : pathname === '/projects/new'

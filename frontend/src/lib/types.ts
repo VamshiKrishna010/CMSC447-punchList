@@ -25,6 +25,7 @@ export interface ProjectSummary {
   location: string | null;
   is_archived: boolean;
   my_role: ProjectRole;
+  access?: { can_view_drawings?: boolean; can_read_reports?: boolean };
   counts: { open: number; in_progress: number; completed: number; overdue: number; total: number };
   thumbnail_url: string | null;
   updated_at: string; // ISO timestamp
@@ -32,6 +33,7 @@ export interface ProjectSummary {
 
 export interface AssignedItem {
   id: string;
+  assignee_id?: string | null;
   project_id: string;
   project_name: string;
   item_number: number;
