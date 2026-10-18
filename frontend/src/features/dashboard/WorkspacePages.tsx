@@ -10,7 +10,12 @@ import { AssignedRow } from './AssignedRow';
 import { useAssigned, useVisibleProjects } from './api';
 import type { ProjectPermission as Permission } from '../../lib/permissions';
 import { useProjectAccess } from '../projects/useProjectAccess';
-import { ProjectActions, ItemActions } from '../projects/ProjectActions';
+import { ProjectActions } from '../projects/ProjectActions';
+import { ProjectItemsPage } from '../items/ProjectItemsPage';
+import { ItemDetail } from '../items/ItemDetail';
+import { useItem } from '../items/api';
+import { MembersPage } from '../members/MembersPage';
+import { ReportsPage } from '../reports/ReportsPage';
 import { PlaceholderPage } from '../placeholders/PlaceholderPage';
 import { rememberProject } from './recentProjects';
 
@@ -161,6 +166,9 @@ export function ProjectPage({
       />
     );
   if (section === 'My Assigned Items') return <AssignmentsPage projectId={project.id} />;
+  if (section === 'Punch Items') return <ProjectItemsPage project={project} />;
+  if (section === 'Project Members') return <MembersPage project={project} />;
+  if (section === 'Reports') return <ReportsPage project={project} />;
   if (description)
     return <PlaceholderPage title={section} description={`${project.name}. ${description}`} />;
   if (visibleProjects.isPending)
@@ -219,45 +227,29 @@ export function ProjectPage({
 
 export function ProjectItemPage() {
   const { projectId, itemId } = useParams();
+  const { user } = useAuth();
   const access = useProjectAccess(projectId);
-  const assigned = useAssigned();
-  const item = assigned.data?.find(
-    (candidate) => candidate.id === itemId && candidate.project_id === projectId,
-  );
-  if (access.isPending || (!access.permissions.canViewAllItems && assigned.isPending))
+  // Collaborators may open only items assigned to them; the item read decides ownership,
+  // so a collaborator's item stays visible after they mark it Completed.
+  const item = useItem(itemId, !!access.project);
+  const ownItem =
+    !!item.data && item.data.project_id === projectId && item.data.assignee_id === user?.id;
+  if (access.isPending || (access.project && item.isPending))
     return (
       <p role="status" className="p-6">
         Checking item access…
       </p>
     );
-  if (access.isError || (!access.permissions.canViewAllItems && assigned.isError))
-    return (
-      <ErrorState
-        message="Couldn't verify item access."
-        refetch={() => {
-          void access.refetch();
-          void assigned.refetch();
-        }}
-      />
-    );
-  if (!access.project || (!access.permissions.canViewAllItems && !item))
+  if (access.isError)
+    return <ErrorState message="Couldn't verify item access." refetch={access.refetch} />;
+  if (!access.project || (!access.permissions.canViewAllItems && !ownItem))
     return (
       <PlaceholderPage
         title="Item unavailable"
         description="This item is not available to your account."
       />
     );
-  return (
-    <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-6">
-      <PageHeader kicker={access.project.name} title="Punch item" />
-      {item && <p className="t-strong">{item.title}</p>}
-      <ItemActions projectId={access.project.id} item={item ?? { project_id: access.project.id }} />
-      <p className="text-graphite">
-        Item details and editing are not implemented yet. Review and close actions require backend
-        support.
-      </p>
-    </div>
-  );
+  return <ItemDetail project={access.project} itemId={itemId!} />;
 }
 
 export function NewProjectPage() {

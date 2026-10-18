@@ -12,6 +12,39 @@ import { ProjectPage, ProjectItemPage, AssignmentsPage } from '../dashboard/Work
 import { NotificationList } from '../shell/NotificationList';
 import { DashboardPage } from '../dashboard/DashboardPage';
 import { ItemActions } from './ProjectActions';
+import type { PunchItem } from '../../lib/types';
+
+const demoItem = (): PunchItem => ({
+  id: 'i14',
+  project_id: 'P1',
+  item_number: 14,
+  title: 'Leaking sink trap under lab sink',
+  description: null,
+  category: 'plumbing',
+  location: 'ENG 105',
+  status: 'open',
+  priority: 'high',
+  due_date: null,
+  is_overdue: false,
+  assignee_id: 'dana',
+  assignee: null,
+  created_by: {
+    id: 'dana',
+    member_id: 'm1',
+    name: 'Dana Whitfield',
+    company: 'UMBC Facilities',
+    role: 'admin',
+  },
+  created_at: '2026-10-01T12:00:00Z',
+  updated_at: '2026-10-01T12:00:00Z',
+  completed_at: null,
+  version: 1,
+  is_voided: false,
+  void_reason: null,
+  drawing: { id: 'd-a101', name: 'A-101 First Floor Plan' },
+  media_count: 0,
+  comment_count: 0,
+});
 
 describe('Project access boundaries', () => {
   it('uses own-work counts instead of project-wide counts for a collaborator', async () => {
@@ -35,22 +68,35 @@ describe('Project access boundaries', () => {
   });
   it.each([
     ['dana', true],
-    ['priya', false],
-  ] as const)('shows close controls only to project admins (%s)', async (userId, canClose) => {
-    await renderSignedIn(
-      <>
-        <ProjectPermission projectId="P1" permission="canViewProject">
-          <p>Membership loaded</p>
-        </ProjectPermission>
-        <ItemActions projectId="P1" item={{ project_id: 'P1', assignee_id: 'another-user' }} />
-      </>,
-      userId,
-    );
-    await screen.findByText('Membership loaded');
-    expect(screen.getByRole('button', { name: 'Update Work' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Assign Item' })).toBeInTheDocument();
-    expect(!!screen.queryByRole('button', { name: 'Close Item' })).toBe(canClose);
-    expect(screen.queryByRole('button', { name: 'Mark Ready for Review' })).not.toBeInTheDocument();
+    ['priya', true],
+    ['marcus', false],
+  ] as const)(
+    'shows status controls for another person’s item only to managers (%s)',
+    async (userId, canUpdate) => {
+      const item = { ...demoItem(), assignee_id: 'another-user', assignee: null };
+      await renderSignedIn(
+        <>
+          <ProjectPermission projectId="P1" permission="canViewProject">
+            <p>Membership loaded</p>
+          </ProjectPermission>
+          <ItemActions projectId="P1" item={item} />
+        </>,
+        userId,
+      );
+      await screen.findByText('Membership loaded');
+      expect(!!screen.queryByRole('button', { name: 'Start work' })).toBe(canUpdate);
+      expect(!!screen.queryByRole('button', { name: 'Mark completed' })).toBe(canUpdate);
+      expect(
+        screen.queryByRole('button', { name: 'Mark Ready for Review' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+  it('lets only managers reopen a completed item, with a required reason', async () => {
+    const item = { ...demoItem(), status: 'completed' as const };
+    await renderSignedIn(<ItemActions projectId="P1" item={item} />, 'priya');
+    await userEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm reopen' }));
+    expect(screen.getByText('Enter a reason for reopening the item.')).toBeInTheDocument();
   });
   it('does not mount unauthorized children', async () => {
     const child = vi.fn(() => <div>Protected content</div>);
@@ -139,9 +185,9 @@ describe('Project access boundaries', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Item unavailable' }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Update Work' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start work' })).not.toBeInTheDocument();
   });
-  it('shows own-work actions but no close or assignment action for a collaborator', async () => {
+  it('shows own-work status actions but no assignment or reopen for a collaborator', async () => {
     await renderSignedIn(
       <Routes>
         <Route path="/projects/:projectId/items/:itemId" element={<ProjectItemPage />} />
@@ -149,16 +195,10 @@ describe('Project access boundaries', () => {
       'marcus',
       '/projects/P1/items/i9',
     );
-    expect(await screen.findByRole('button', { name: 'Update Work' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(screen.getByRole('button', { name: 'Mark Ready for Review' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(screen.queryByRole('button', { name: 'Close Item' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Assign Item' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Start work' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Mark completed' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reopen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Assignment' })).not.toBeInTheDocument();
   });
   it('filters assignments outside membership and explicit other assignees before rendering', async () => {
     server.use(

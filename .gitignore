@@ -48,6 +48,23 @@
 !/frontend/VERIFICATION.md
 !/frontend/.env.example
 !/frontend/.env.development
+!/frontend/.env.api
+
+# ---------------------------------------------------------------------
+# 3b. backend/ allowlist (FastAPI). The venv, local DB, storage, and .env stay out.
+# ---------------------------------------------------------------------
+!/backend/
+/backend/*
+
+!/backend/app/
+!/backend/alembic/
+!/backend/tests/
+!/backend/alembic.ini
+!/backend/pyproject.toml
+!/backend/requirements.txt
+!/backend/requirements-dev.txt
+!/backend/README.md
+!/backend/.env.example
 
 # ---------------------------------------------------------------------
 # 4. Deny rules applied everywhere, including inside allowed folders
@@ -152,6 +169,15 @@ temp/
 * copy.*
 * copy
 
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.db
+*.sqlite3
+
 # AI assistant local state
 .claude/
 
@@ -161,4 +187,5 @@ temp/
 # ---------------------------------------------------------------------
 !/frontend/.env.example
 !/frontend/.env.development
-.README copy.md
+!/frontend/.env.api
+!/backend/.env.example

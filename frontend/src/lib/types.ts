@@ -75,3 +75,62 @@ export const ROLE_LABEL: Record<ProjectRole, string> = {
 export const PRIORITY_LABEL: Record<Priority, string> = {
   low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical',
 };
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  architectural: 'Architectural',
+  structural: 'Structural',
+  mechanical_hvac: 'Mechanical/HVAC',
+  electrical: 'Electrical',
+  plumbing: 'Plumbing',
+  fire_protection: 'Fire Protection',
+  finishes: 'Finishes',
+  furniture_equipment: 'Furniture/Equipment',
+  site: 'Site',
+  other: 'Other',
+};
+
+export interface Person {
+  id: string; // user id
+  member_id: string;
+  name: string;
+  company: string;
+  role: ProjectRole;
+}
+
+export interface PunchItem {
+  id: string;
+  project_id: string;
+  item_number: number;
+  title: string;
+  description: string | null;
+  category: Category;
+  location: string | null;
+  status: ItemStatus;
+  priority: Priority;
+  due_date: string | null;
+  is_overdue: boolean;
+  assignee_id: string | null;
+  assignee: Person | null;
+  created_by: Person;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  version: number;
+  is_voided: boolean;
+  void_reason: string | null;
+  drawing: { id: string; name: string };
+  media_count: number;
+  comment_count: number;
+}
+
+export interface ProjectMemberInfo {
+  id: string; // project membership id
+  user_id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  company: Company;
+  role: ProjectRole;
+  is_active: boolean;
+  invitation_pending: boolean;
+}

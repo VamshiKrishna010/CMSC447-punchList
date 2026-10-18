@@ -65,6 +65,8 @@ export function projectPermissions(project?: Membership, userId?: string, item?:
     canViewItem: itemInProject && (canViewAllItems(project) || ownItem),
     canMarkReadyForReview: ownItem,
     canCloseItems: canCloseItems(project),
+    // SRS 4.9.4: only Power Collaborators and Admins reopen Completed items.
+    canReopenItems: itemInProject && roleAllows(project, 'canUpdateAllItems'),
     canManagePermissions: canManagePermissions(project),
     canViewMembers: roleAllows(project, 'canViewMembers'),
     canViewDrawings: !!project && (project.my_role !== 'collaborator' || project.access?.can_view_drawings === true),

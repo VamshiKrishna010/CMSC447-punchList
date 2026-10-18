@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
+import { renderSignedIn } from '../../test/render';
+import { ProjectItemPage, ProjectPage } from '../dashboard/WorkspacePages';
+
+const projectRoute = (section: string) => (
+  <Routes>
+    <Route path="/projects/:projectId/*" element={<ProjectPage section={section} />} />
+  </Routes>
+);
+const itemRoute = (
+  <Routes>
+    <Route path="/projects/:projectId/items/:itemId" element={<ProjectItemPage />} />
+  </Routes>
+);
+
+describe('Punch item pages', () => {
+  it('lists project items and filters by status and search', async () => {
+    await renderSignedIn(projectRoute('Punch Items'), 'dana', '/projects/P1/items');
+    expect(await screen.findByText('Leaking sink trap under lab sink')).toBeInTheDocument();
+    expect(screen.getByText('Loose diffuser grille in mechanical room')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'in_progress');
+    expect(await screen.findByText('Water stain on ceiling tile')).toBeInTheDocument();
+    expect(screen.queryByText('Leaking sink trap under lab sink')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search items' }), 'zzz');
+    expect(await screen.findByText('No items match')).toBeInTheDocument();
+  });
+
+  it('lets an assignee start work and records it in the history', async () => {
+    await renderSignedIn(itemRoute, 'marcus', '/projects/P1/items/i9');
+    await userEvent.click(await screen.findByRole('button', { name: 'Start work' }));
+    const details = screen.getByRole('region', { name: 'Item details' });
+    expect(await within(details).findByText('In progress')).toBeInTheDocument();
+    const history = screen.getByRole('region', { name: 'History' });
+    expect(await within(history).findByText(/changed the status/)).toBeInTheDocument();
+  });
+
+  it('saves a completion note as a comment', async () => {
+    await renderSignedIn(itemRoute, 'dana', '/projects/P1/items/i7');
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark completed' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Completion note (optional)' }),
+      'Tile replaced',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm completed' }));
+    const comments = screen.getByRole('region', { name: 'Comments' });
+    expect(await within(comments).findByText('Completion note: Tile replaced')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Reopen' })).toBeInTheDocument();
+  });
+
+  it('lets a manager reassign to a project member', async () => {
+    await renderSignedIn(itemRoute, 'dana', '/projects/P1/items/i14');
+    const assignment = await screen.findByRole('region', { name: 'Assignment' });
+    await within(assignment).findByRole('option', { name: /Marcus Lee/ });
+    await userEvent.selectOptions(
+      within(assignment).getByRole('combobox', { name: 'Assignee' }),
+      'marcus',
+    );
+    await userEvent.click(within(assignment).getByRole('button', { name: 'Save assignment' }));
+    const details = screen.getByRole('region', { name: 'Item details' });
+    expect(
+      await within(details).findByText('Marcus Lee (Chesapeake Mechanical)'),
+    ).toBeInTheDocument();
+  });
+
+  it('posts a comment', async () => {
+    await renderSignedIn(itemRoute, 'marcus', '/projects/P1/items/i9');
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'Add a comment' }),
+      'Grille ordered',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Post comment' }));
+    expect(await screen.findByText('Grille ordered')).toBeInTheDocument();
+  });
+});
+
+describe('Members and reports', () => {
+  it('shows role controls to project admins', async () => {
+    await renderSignedIn(projectRoute('Project Members'), 'dana', '/projects/P1/members');
+    expect(await screen.findByRole('combobox', { name: 'Role for Marcus Lee' })).toHaveValue(
+      'collaborator',
+    );
+  });
+
+  it('shows a read-only roster to power collaborators', async () => {
+    await renderSignedIn(projectRoute('Project Members'), 'priya', '/projects/P1/members');
+    expect(await screen.findByText('Marcus Lee')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('generates a report and offers the download', async () => {
+    await renderSignedIn(projectRoute('Reports'), 'dana', '/projects/P1/reports');
+    await userEvent.click(await screen.findByRole('radio', { name: 'CSV' }));
+    await userEvent.click(screen.getAllByRole('button', { name: 'Generate CSV' })[0]);
+    expect(await screen.findByRole('link', { name: 'Download' })).toBeInTheDocument();
+    expect(screen.getByText('Punch List Summary (CSV)')).toBeInTheDocument();
+  });
+});

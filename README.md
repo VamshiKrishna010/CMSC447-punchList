@@ -1,6 +1,6 @@
 # CMSC447-punchList
 
-PunchList's React frontend is in `frontend/`, built from [README copy.md](README%20copy.md).
+PunchList's React frontend is in `frontend/` and its FastAPI backend is in `backend/` (see [backend/README.md](backend/README.md)).
 
 Run locally with Node.js 22.12+ (Node.js 24 recommended):
 
@@ -11,6 +11,8 @@ npm run dev
 ```
 
 Open the URL printed by Vite. Development starts with the mock API enabled, so no backend is needed.
+
+To run against the real API instead, start the backend (see [backend/README.md](backend/README.md)) and use `npm run dev:api`. The same demo accounts are seeded by `python -m app.seed --reset`.
 
 Demo sign-in:
 
@@ -30,3 +32,30 @@ npm run lint
 ```
 
 See [frontend setup and backend handoff](frontend/README.md) and [verification results](frontend/VERIFICATION.md).
+
+
+## Status and what's left to do
+
+Branch `backend-baseversion` adds the backend and wires the frontend's Punch Items, Item detail, Members, and Reports pages to it. Last verified: backend 120/120 tests passing (85% coverage, ruff clean); frontend builds, lints, and typechecks clean; login, dashboard, projects, and notifications verified in Chrome against the live API.
+
+### To finish (known issues)
+
+- [ ] Frontend test `ItemsPages.test.tsx > lets a manager reassign to a project member` fails; debug the assignment save in mock mode (`src/mocks/items.ts`) or the `AssignPanel` in `ItemDetail.tsx`.
+- [ ] Re-run the full frontend suite (`npm run test:run`). The reports-page test was fixed but not re-run.
+- [ ] Frontend tests are timing-flaky when run in parallel on a loaded machine (MSW delay vs. the 1 s `findBy` timeout); they pass with `npx vitest run --maxWorkers=1`. Consider a longer `asyncUtilTimeout`.
+- [ ] `npx prettier --check .` reports formatting drift in ~38 pre-existing frontend files; run `npm run format` in its own commit.
+- [ ] The root README previously linked `README copy.md`, but `* copy.*` in `.gitignore` keeps the build spec out of git. Rename it (for example `docs/frontend-build-spec.md`) if the team wants it in the repo.
+
+### Still to build
+
+- [ ] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, tap-to-place to create items, drag to move pins (SRS 4.4.4, 4.5.1, 4.5.4–4.5.6). The API endpoints exist (`GET /drawings/{id}`, `POST /projects/{id}/punch-items`, `PATCH /pins/{id}`).
+- [ ] Drawing upload UI and project settings page (create/edit/archive project, companies). APIs exist.
+- [ ] Member invite / add / remove UI (the Members page only changes roles today). APIs exist.
+- [ ] Photo/video upload UI on items (SRS 4.6), markup tools (4.7), board view (4.11.6), @mention picker, comment editing, void action.
+- [ ] Annotated drawing export button in the viewer (API supports `kind: drawing_pdf`).
+- [ ] Settings page: wire profile name, password change, and email notification switches to `PATCH /me`, `POST /me/password`, and `/me/notification-preferences`.
+- [ ] Docker Compose for PostgreSQL + MinIO + API (SRS 2.3.2, 11), then test `S3Storage` against MinIO.
+- [ ] Move background jobs to Celery + Redis (SRS 7.3.5), or record the in-process scheduler as an accepted deviation.
+- [ ] Drawing revisions (SRS 4.4.7, Could) and the 2-minute video length check (needs ffprobe).
+- [ ] GitHub Actions CI running backend pytest/ruff and frontend build/test/lint on every PR (SRS 8.10.1).
+- [ ] Team decision: the frontend limits Collaborators to their own items and "close" to Admins, while the API follows SRS Table 4.1. Align one way or the other.
