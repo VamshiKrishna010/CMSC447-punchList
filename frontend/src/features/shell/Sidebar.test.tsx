@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { renderSignedIn } from '../../test/render';
 import { Sidebar } from './Sidebar';
 import { MobileNavigation } from './MobileNavigation';
+import { TopBar } from './TopBar';
 import { ProjectPage } from '../dashboard/WorkspacePages';
 import { Route, Routes } from 'react-router-dom';
 
@@ -48,13 +49,22 @@ describe('Workspace navigation', () => {
       await screen.findByRole('heading', { level: 1, name: 'Access restricted' }),
     ).toBeInTheDocument();
   });
-  it('closes the mobile drawer after navigation and returns focus', async () => {
+  it('closes the navigation drawer after navigation and returns focus', async () => {
     await renderSignedIn(<MobileNavigation />);
     const trigger = screen.getByRole('button', { name: 'Open navigation' });
+    expect(trigger).not.toHaveClass('md:hidden');
     await userEvent.click(trigger);
     const dialog = screen.getByRole('dialog', { name: 'Navigation' });
     await userEvent.click(within(dialog).getByRole('link', { name: 'My Projects' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+  it('shows a back button away from the dashboard', async () => {
+    await renderSignedIn(<TopBar />, 'dana', '/projects');
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
+  });
+  it('does not show a back button on the dashboard', async () => {
+    await renderSignedIn(<TopBar />);
+    expect(screen.queryByRole('button', { name: 'Go back' })).not.toBeInTheDocument();
   });
 });

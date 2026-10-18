@@ -1,9 +1,6 @@
 .application-body {
   min-width: 0;
 }
-.desktop-sidebar {
-  display: none;
-}
 .sidebar-content {
   display: flex;
   flex-direction: column;
@@ -73,63 +70,4 @@
 }
 .summary-card:hover {
   border-color: var(--color-navigation);
-}
-@media (min-width: 768px) {
-  .desktop-sidebar {
-    display: block;
-    position: fixed;
-    inset: 0 auto 0 0;
-    width: 76px;
-    border-right: 1px solid var(--color-rule);
-    background: var(--color-paper);
-    z-index: 20;
-  }
-  .application-body {
-    margin-left: 76px;
-  }
-  .desktop-sidebar .sidebar-label {
-    display: none;
-  }
-  .desktop-sidebar .sidebar-brand {
-    padding: 0;
-    justify-content: center;
-  }
-  .desktop-sidebar .sidebar-link {
-    justify-content: center;
-    padding: 10px;
-  }
-  .desktop-sidebar .sidebar-profile {
-    padding: 16px 12px;
-  }
-  .desktop-sidebar .sidebar-profile > a {
-    justify-content: center;
-  }
-  .desktop-sidebar .sidebar-project {
-    padding: 12px 20px;
-  }
-}
-@media (min-width: 1200px) {
-  .desktop-sidebar {
-    width: 240px;
-  }
-  .application-body {
-    margin-left: 240px;
-  }
-  .desktop-sidebar .sidebar-label {
-    display: block;
-  }
-  .desktop-sidebar .sidebar-brand {
-    justify-content: flex-start;
-    padding: 0 22px;
-  }
-  .desktop-sidebar .sidebar-link {
-    justify-content: flex-start;
-    padding: 10px 12px;
-  }
-  .desktop-sidebar .sidebar-profile {
-    padding: 16px;
-  }
-  .desktop-sidebar .sidebar-profile > a {
-    justify-content: flex-start;
-  }
 }

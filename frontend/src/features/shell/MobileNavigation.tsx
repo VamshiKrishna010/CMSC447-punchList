@@ -9,7 +9,7 @@ export function MobileNavigation() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <IconButton label="Open navigation" className="md:hidden">
+        <IconButton label="Open navigation">
           <ListIcon size={24} aria-hidden />
         </IconButton>
       </Dialog.Trigger>
