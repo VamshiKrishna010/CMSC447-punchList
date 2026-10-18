@@ -133,7 +133,7 @@ function AssignPanel({ project, item }: { project: ProjectSummary; item: PunchIt
           <input
             type="date"
             className={inputClass}
-            min={today}
+            min={due === item.due_date ? undefined : today}
             value={due}
             onChange={(e) => setDue(e.target.value)}
           />
