@@ -14,6 +14,7 @@ import type { AppNotification } from '../lib/types';
 import { workTrendsSchema } from '../features/dashboard/workTrends';
 import { workTrendsFor } from './workTrends';
 import { itemHandlers, resetItemState } from './items';
+import { drawingHandlers, resetDrawingState } from './drawings';
 
 const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 const path = (route: string) => `${base}${route}`;
@@ -42,6 +43,7 @@ export function resetMockState() {
   passwords.clear();
   notifications.clear();
   resetItemState();
+  resetDrawingState();
 }
 const error = (status: number, code: string, extra = {}) =>
   HttpResponse.json({ detail: { code, message: code, ...extra } }, { status });
@@ -208,4 +210,5 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
   ...itemHandlers({ path, currentUser, error, pause }),
+  ...drawingHandlers({ path, currentUser, error, pause }),
 ];

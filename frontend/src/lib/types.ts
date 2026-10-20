@@ -134,3 +134,17 @@ export interface ProjectMemberInfo {
   is_active: boolean;
   invitation_pending: boolean;
 }
+
+export interface Drawing {
+  id: string;
+  project_id: string;
+  name: string;
+  sheet_number: string | null;
+  page_count: number;
+  file_size_bytes: number;
+  upload_date: string; // ISO timestamp
+  uploaded_by: string;
+  is_archived: boolean;
+  thumbnail_url: string | null;
+  item_count: number;
+}

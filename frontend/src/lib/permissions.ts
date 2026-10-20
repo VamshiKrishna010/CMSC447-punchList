@@ -70,6 +70,8 @@ export function projectPermissions(project?: Membership, userId?: string, item?:
     canManagePermissions: canManagePermissions(project),
     canViewMembers: roleAllows(project, 'canViewMembers'),
     canViewDrawings: !!project && (project.my_role !== 'collaborator' || project.access?.can_view_drawings === true),
+    // SRS 4.4.1: only Admins upload, rename, or archive drawings (backend Perm.drawing_manage).
+    canManageDrawings: canManagePermissions(project),
     canReadReports: !!project && (project.my_role === 'admin' || (project.my_role === 'power_collaborator' && project.access?.can_read_reports === true)),
   };
 }

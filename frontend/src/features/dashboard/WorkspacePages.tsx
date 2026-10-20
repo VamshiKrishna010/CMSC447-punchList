@@ -16,6 +16,7 @@ import { ItemDetail } from '../items/ItemDetail';
 import { useItem } from '../items/api';
 import { MembersPage } from '../members/MembersPage';
 import { ReportsPage } from '../reports/ReportsPage';
+import { DrawingsPage } from '../drawings/DrawingsPage';
 import { PlaceholderPage } from '../placeholders/PlaceholderPage';
 import { rememberProject } from './recentProjects';
 
@@ -169,6 +170,7 @@ export function ProjectPage({
   if (section === 'Punch Items') return <ProjectItemsPage project={project} />;
   if (section === 'Project Members') return <MembersPage project={project} />;
   if (section === 'Reports') return <ReportsPage project={project} />;
+  if (section === 'Drawings & Pins') return <DrawingsPage project={project} />;
   if (description)
     return <PlaceholderPage title={section} description={`${project.name}. ${description}`} />;
   if (visibleProjects.isPending)
