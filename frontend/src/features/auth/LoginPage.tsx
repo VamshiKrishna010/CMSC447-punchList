@@ -47,7 +47,7 @@ export function LoginPage() {
     <SignInLayout>
       <form
         noValidate
-        className="grid gap-4"
+        className="grid gap-5"
         onSubmit={async (event) => {
           event.preventDefault();
           if (pending) return;
@@ -70,6 +70,10 @@ export function LoginPage() {
           }
         }}
       >
+        <div className="mb-1">
+          <h2 className="t-h2">Welcome back</h2>
+          <p className="t-meta mt-2 text-graphite">Sign in to your PunchList workspace.</p>
+        </div>
         {banner && <FormAlert tone="info">{banner}</FormAlert>}
         {alert && <FormAlert focus>{alert}</FormAlert>}
         <TextField
@@ -108,7 +112,7 @@ export function LoginPage() {
         <Button
           variant="quiet"
           to={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ''}`}
-          className="justify-self-start"
+          className="justify-self-center"
         >
           Forgot password?
         </Button>
