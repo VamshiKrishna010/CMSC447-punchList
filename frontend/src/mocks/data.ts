@@ -7,6 +7,7 @@ import type {
 } from '../lib/types';
 import { toISODate } from '../lib/dates';
 import { planThumbnail } from './thumbnails';
+import { mergeProjects } from './projectStore';
 
 export const users: CurrentUser[] = [
   {
@@ -94,7 +95,7 @@ export function projectsFor(userId: string): ProjectSummary[] {
     },
     marcus: { P1: 'collaborator', P2: 'collaborator' },
   };
-  return seeds.flatMap(
+  const base = seeds.flatMap(
     ([id, name, location, is_archived, open, in_progress, completed, overdue, box], index) => {
       const my_role = membership[userId]?.[id];
       if (!my_role) return [];
@@ -143,6 +144,7 @@ export function projectsFor(userId: string): ProjectSummary[] {
       ];
     },
   );
+  return mergeProjects(userId, base);
 }
 export function relativeDate(offset: number) {
   const date = new Date();

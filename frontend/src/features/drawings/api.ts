@@ -33,7 +33,10 @@ export function useDrawings(projectId: string) {
   return useQuery({
     queryKey: ['drawings', user?.id, projectId],
     enabled: !!user,
-    queryFn: () => api(`/projects/${projectId}/drawings`, {}, z.array(drawingSchema)),
+    queryFn: async () => {
+      const drawings = await api(`/projects/${projectId}/drawings`, {}, z.array(drawingSchema));
+      return drawings.filter((drawing) => drawing.project_id === projectId);
+    },
     refetchInterval: 5_000, // SRS 8.5.1: changes visible to other users within 5 seconds
   });
 }

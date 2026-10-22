@@ -15,6 +15,8 @@ import { workTrendsSchema } from '../features/dashboard/workTrends';
 import { workTrendsFor } from './workTrends';
 import { itemHandlers, resetItemState } from './items';
 import { drawingHandlers, resetDrawingState } from './drawings';
+import { projectHandlers } from './projects';
+import { resetProjectState } from './projectStore';
 
 const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 const path = (route: string) => `${base}${route}`;
@@ -37,6 +39,7 @@ function session(userId?: string | null) {
   }
 }
 export function resetMockState() {
+  resetProjectState();
   session(null);
   failures.clear();
   usedTokens.clear();
@@ -209,6 +212,7 @@ export const handlers = [
     });
     return new HttpResponse(null, { status: 204 });
   }),
+  ...projectHandlers({ path, currentUser, error, pause }),
   ...itemHandlers({ path, currentUser, error, pause }),
   ...drawingHandlers({ path, currentUser, error, pause }),
 ];

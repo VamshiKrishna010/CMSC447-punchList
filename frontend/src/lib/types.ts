@@ -21,7 +21,7 @@ export interface CurrentUser {
 export interface ProjectSummary {
   id: string;
   name: string;
-  description?: string;
+  description?: string | null;
   location: string | null;
   is_archived: boolean;
   my_role: ProjectRole;

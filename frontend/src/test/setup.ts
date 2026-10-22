@@ -1,11 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { handlers, resetMockState } from '../mocks/handlers';
 import { clearSession } from '../lib/apiClient';
 
 export const server = setupServer(...handlers);
+// MSW-backed pages can take longer than the library's 1s default on Windows.
+configure({ asyncUtilTimeout: 10_000 });
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
   clearSession();

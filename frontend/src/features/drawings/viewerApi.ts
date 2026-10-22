@@ -16,12 +16,13 @@ export const drawingDetailSchema = drawingSchema.extend({
 });
 export type DrawingDetail = z.infer<typeof drawingDetailSchema>;
 
-export function useDrawingItems(project: ProjectSummary) {
+// Shared with project overviews: identical membership, ownership and pagination.
+export function useProjectWork(project: ProjectSummary, enabled = true) {
   const { user } = useAuth();
   const access = useProjectAccess(project.id);
   return useQuery({
     queryKey: ['drawing-items', user?.id, project.id, project.my_role],
-    enabled: !!user && access.permissions.canViewDrawings,
+    enabled: !!user && access.permissions.canViewProject && enabled,
     queryFn: async () => {
       const items: z.infer<typeof itemSchema>[] = [];
       for (let offset = 0; ; offset += 500) {
@@ -48,6 +49,11 @@ export function useDrawingItems(project: ProjectSummary) {
     },
     refetchInterval: 5_000,
   });
+}
+
+export function useDrawingItems(project: ProjectSummary) {
+  const access = useProjectAccess(project.id);
+  return useProjectWork(project, access.permissions.canViewDrawings);
 }
 
 export function useDrawing(projectId: string, drawingId: string) {
