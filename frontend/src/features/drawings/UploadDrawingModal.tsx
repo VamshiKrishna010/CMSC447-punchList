@@ -6,13 +6,9 @@ import { Button } from '../../components/Button';
 import { IconButton } from '../../components/IconButton';
 import { FormAlert } from '../../components/FormAlert';
 import { TextField } from '../../components/TextField';
-import {
-  MAX_DRAWING_BYTES,
-  uploadFileToUrl,
-  useConfirmDrawing,
-  useDrawingUploadUrl,
-} from './api';
+import { uploadFileToUrl, useConfirmDrawing, useDrawingUploadUrl } from './api';
 import { drawingErrorCopy } from './errors';
+import { prepareDrawing, validateDrawing } from './prepareDrawing';
 
 type UploadStatus = 'pending' | 'uploading' | 'confirming' | 'done' | 'failed';
 interface UploadRow {
@@ -24,14 +20,7 @@ interface UploadRow {
   error: string;
 }
 
-function validateFile(file: File): string | null {
-  const isPdf = file.type === 'application/pdf' && file.name.toLowerCase().endsWith('.pdf');
-  if (!isPdf) return 'Drawings must be PDF files.';
-  if (file.size > MAX_DRAWING_BYTES) return 'File is larger than 100 MB.';
-  return null;
-}
-
-const nameWithoutExtension = (fileName: string) => fileName.replace(/\.pdf$/i, '');
+const nameWithoutExtension = (fileName: string) => fileName.replace(/\.(pdf|png|jpe?g)$/i, '');
 
 // SRS 4.4.1-4.4.3 / Use Case 1: pick PDFs, name each, upload straight to storage via a
 // presigned URL with a progress bar, and create the drawing record only once that upload
@@ -41,6 +30,7 @@ export function UploadDrawingModal({ projectId }: { projectId: string }) {
   const [rows, setRows] = useState<UploadRow[]>([]);
   const [rejections, setRejections] = useState<string[]>([]);
   const nextId = useRef(0);
+  const inFlight = useRef(new Set<string>());
   const inputId = useId();
   const uploadUrl = useDrawingUploadUrl(projectId);
   const confirmDrawing = useConfirmDrawing(projectId);
@@ -62,22 +52,29 @@ export function UploadDrawingModal({ projectId }: { projectId: string }) {
 
   async function processRow(id: string) {
     const row = rows.find((candidate) => candidate.id === id);
-    if (!row) return;
+    if (!row || inFlight.current.has(id) || row.status === 'done') return;
+    inFlight.current.add(id);
     updateRow(id, { status: 'uploading', progress: 0, error: '' });
     try {
+      const file = await prepareDrawing(row.file);
       const presign = await uploadUrl.mutateAsync({
-        file_name: row.file.name,
-        content_type: row.file.type || 'application/pdf',
-        size_bytes: row.file.size,
+        file_name: file.name,
+        content_type: file.type,
+        size_bytes: file.size,
       });
-      await uploadFileToUrl(presign.upload_url, row.file, presign.headers, (percent) =>
+      await uploadFileToUrl(presign.upload_url, file, presign.headers, (percent) =>
         updateRow(id, { progress: percent }),
       );
       updateRow(id, { status: 'confirming' });
-      await confirmDrawing.mutateAsync({ key: presign.key, name: row.name.trim() || row.file.name });
+      await confirmDrawing.mutateAsync({
+        key: presign.key,
+        name: row.name.trim() || row.file.name,
+      });
       updateRow(id, { status: 'done', progress: 100 });
     } catch (error) {
       updateRow(id, { status: 'failed', error: drawingErrorCopy(error) });
+    } finally {
+      inFlight.current.delete(id);
     }
   }
 
@@ -87,7 +84,7 @@ export function UploadDrawingModal({ projectId }: { projectId: string }) {
     const accepted: UploadRow[] = [];
     const nextRejections: string[] = [];
     for (const file of files) {
-      const reason = validateFile(file);
+      const reason = validateDrawing(file);
       if (reason) {
         nextRejections.push(`${file.name}: ${reason}`);
         continue;
@@ -109,7 +106,12 @@ export function UploadDrawingModal({ projectId }: { projectId: string }) {
   const busy = rows.some((row) => row.status === 'uploading' || row.status === 'confirming');
 
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(value) => {
+        if (!inFlight.current.size) setOpen(value);
+      }}
+    >
       <Dialog.Trigger asChild>
         <Button variant="primary" icon={<UploadSimpleIcon size={20} weight="bold" aria-hidden />}>
           Upload Drawing
@@ -130,17 +132,19 @@ export function UploadDrawingModal({ projectId }: { projectId: string }) {
             </Dialog.Close>
           </div>
           <label htmlFor={inputId} className="t-strong block cursor-pointer">
-            Choose PDF files
+            Choose drawing files
           </label>
           <input
             id={inputId}
             type="file"
-            accept="application/pdf"
+            accept="application/pdf,image/png,image/jpeg"
             multiple
             className="mt-2 w-full"
             onChange={handleFiles}
           />
-          <p className="t-meta mt-2 text-graphite">PDF only. Up to 100 MB per file.</p>
+          <p className="t-meta mt-2 text-graphite">
+            PDF, PNG, or JPG. Up to 100 MB per file. Images are converted to PDF before upload.
+          </p>
           {rejections.length > 0 && (
             <div className="mt-3">
               <FormAlert>
@@ -160,7 +164,11 @@ export function UploadDrawingModal({ projectId }: { projectId: string }) {
                       <TextField
                         label={`Name for ${row.file.name}`}
                         value={row.name}
-                        disabled={row.status === 'confirming' || row.status === 'done'}
+                        disabled={
+                          row.status === 'uploading' ||
+                          row.status === 'confirming' ||
+                          row.status === 'done'
+                        }
                         onChange={(event) => updateRow(row.id, { name: event.target.value })}
                       />
                       {(row.status === 'uploading' || row.status === 'confirming') && (

@@ -163,6 +163,9 @@ function useItemMutation<T>(itemId: string, request: (body: T) => Promise<unknow
           ['item-history', itemId],
           ['assigned'],
           ['projects'],
+          ['drawing-items'],
+          ['drawing'],
+          ['pin-item'],
         ].map((queryKey) => client.invalidateQueries({ queryKey })),
       ),
   });

@@ -25,7 +25,7 @@ export interface ProjectSummary {
   location: string | null;
   is_archived: boolean;
   my_role: ProjectRole;
-  access?: { can_view_drawings?: boolean; can_read_reports?: boolean };
+  access?: { can_view_drawings?: boolean; can_read_reports?: boolean; can_upload_drawings?: boolean; can_reposition_pins?: boolean };
   counts: { open: number; in_progress: number; completed: number; overdue: number; total: number };
   thumbnail_url: string | null;
   updated_at: string; // ISO timestamp

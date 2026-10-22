@@ -79,6 +79,9 @@ function seed() {
 }
 seed();
 export const resetItemState = seed;
+export function getMockItems() {
+  return [...items.values()];
+}
 
 const FORWARD: [ItemStatus, ItemStatus][] = [
   ['open', 'in_progress'],
@@ -121,6 +124,10 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       const text = query.get('q')?.toLowerCase();
       const list = [...items.values()]
         .filter((item) => item.project_id === params.projectId && !item.is_voided)
+        .filter((item) => !query.get('drawing_id') || item.drawing.id === query.get('drawing_id'))
+        .filter(
+          (item) => !query.get('assignee_id') || item.assignee_id === query.get('assignee_id'),
+        )
         .filter((item) => !statuses || statuses.includes(item.status))
         .filter((item) => !query.get('category') || query.get('category') === item.category)
         .filter((item) => !query.get('priority') || query.get('priority') === item.priority)
@@ -133,7 +140,9 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
               .includes(text),
         )
         .sort((a, b) => a.item_number - b.item_number);
-      return HttpResponse.json({ items: list, total: list.length });
+      const offset = Math.max(0, Number(query.get('offset') ?? 0));
+      const limit = Math.min(500, Math.max(1, Number(query.get('limit') ?? 100)));
+      return HttpResponse.json({ items: list.slice(offset, offset + limit), total: list.length });
     }),
     http.get(path('/punch-items/:itemId'), async ({ request, params }) => {
       await pause();

@@ -10,6 +10,10 @@ import { FormAlert } from '../../components/FormAlert';
 import { useAuth } from '../auth/AuthContext';
 import { newPasswordSchema } from '../auth/schemas';
 import { useAppearance } from './AppearanceContext';
+import { useProjects } from '../dashboard/api';
+import { RoleChip } from '../../components/RoleChip';
+import { ROLE_LABEL } from '../../lib/types';
+import type { ProjectRole } from '../../lib/types';
 
 const sections = [
   { id: 'profile', label: 'My Profile', icon: UserCircleIcon },
@@ -17,6 +21,63 @@ const sections = [
   { id: 'notifications', label: 'Notifications', icon: BellIcon },
   { id: 'appearance', label: 'Appearance', icon: PaletteIcon },
 ] as const;
+
+function AccountIdentity() {
+  const { user } = useAuth();
+  const projects = useProjects();
+  const roleOrder: ProjectRole[] = ['admin', 'power_collaborator', 'collaborator'];
+  const roles = projects.isSuccess
+    ? roleOrder.filter((role) => projects.data.some((project) => project.my_role === role))
+    : [];
+  return (
+    <div className="border-b border-rule pb-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="t-title">
+          {user?.first_name} {user?.last_name}
+        </h3>
+        <div aria-label="Your project roles" className="flex flex-wrap gap-2">
+          {roles.map((role) => (
+            <RoleChip key={role} role={role} />
+          ))}
+        </div>
+      </div>
+      {projects.isPending ? (
+        <p role="status" className="t-meta mt-2 text-graphite">
+          Loading account roles…
+        </p>
+      ) : projects.isError ? (
+        <div className="t-meta mt-2 text-graphite">
+          <p>Account roles are unavailable.</p>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              void projects.refetch();
+            }}
+          >
+            Retry roles
+          </Button>
+        </div>
+      ) : !roles.length ? (
+        <p className="t-meta mt-2 text-graphite">No project role assigned yet.</p>
+      ) : (
+        <details className="t-meta mt-2 text-graphite">
+          <summary className="flex min-h-11 cursor-pointer items-center underline underline-offset-4">
+            View roles by project
+          </summary>
+          <p className="mb-3">Your role and permissions can be different in each project.</p>
+          <ul className="grid gap-3">
+            {projects.data?.map((project) => (
+              <li key={project.id} className="flex flex-wrap items-baseline justify-between gap-2">
+                <span>{project.name}</span>
+                <span className="font-semibold text-ink">{ROLE_LABEL[project.my_role]}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 function ProfileSettings() {
   const { user } = useAuth();
@@ -60,6 +121,7 @@ function ProfileSettings() {
       <p className="settings-notice">
         Preview only. Profile edits and photos stay on this page and are not uploaded or saved.
       </p>
+      <AccountIdentity />
       <div className="flex flex-wrap items-center gap-4">
         <div className="settings-avatar">
           {preview ? (

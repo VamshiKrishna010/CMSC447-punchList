@@ -14,7 +14,12 @@ export const projectSchema = z.object({
   is_archived: z.boolean(),
   my_role: z.enum(['admin', 'power_collaborator', 'collaborator']),
   access: z
-    .object({ can_view_drawings: z.boolean().optional(), can_read_reports: z.boolean().optional() })
+    .object({
+      can_view_drawings: z.boolean().optional(),
+      can_read_reports: z.boolean().optional(),
+      can_upload_drawings: z.boolean().optional(),
+      can_reposition_pins: z.boolean().optional(),
+    })
     .optional(),
   counts: z.object({
     open: z.number().int().nonnegative(),

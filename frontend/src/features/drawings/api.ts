@@ -53,7 +53,11 @@ export function useConfirmDrawing(projectId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: { key: string; name: string }) =>
-      api(`/projects/${projectId}/drawings`, { method: 'POST', body: JSON.stringify(body) }, drawingSchema),
+      api(
+        `/projects/${projectId}/drawings`,
+        { method: 'POST', body: JSON.stringify(body) },
+        drawingSchema,
+      ),
     onSettled: () => client.invalidateQueries({ queryKey: ['drawings'] }),
   });
 }
