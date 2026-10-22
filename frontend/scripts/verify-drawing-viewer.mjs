@@ -77,10 +77,10 @@ try {
   await page.getByRole('button', { name: 'Place Pin', exact: true }).click();
   const world = await page.getByTestId('drawing-content').boundingBox();
   await page.mouse.click(world.x + world.width * 0.42, world.y + world.height * 0.68);
-  const dialog = page.getByRole('dialog', { name: 'Place Pin', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Link Pin to Punch Item', exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Punch item', { exact: true }).selectOption('i14');
-  await dialog.getByRole('button', { name: 'Confirm Position' }).click();
+  await dialog.getByRole('button', { name: 'Save Pin' }).click();
   await expect(dialog).toHaveCount(0, { timeout: 15000 });
   await page.getByRole('button', { name: 'Close pin details' }).click();
   await ready(page);
@@ -155,7 +155,7 @@ try {
   await expect(
     member.getByRole('heading', { name: 'Loose diffuser grille in mechanical room' }),
   ).toBeVisible();
-  await expect(member.getByRole('button', { name: 'Reposition Pin' })).toHaveCount(0);
+  await expect(member.getByRole('button', { name: 'Move Pin' })).toHaveCount(0);
   await member.goto(`${base}/projects/P2/drawings/d-a301`);
   await expect(
     member.getByRole('heading', { level: 1, name: 'Drawing unavailable' }),

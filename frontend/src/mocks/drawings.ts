@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { projectsFor } from './data';
 import { planThumbnail } from './thumbnails';
 import type { CurrentUser, Drawing, ProjectRole } from '../lib/types';
-import { getMockItems } from './items';
+import { getMockItems, persistMockItemPin } from './items';
 import { demoDrawingPdf, restoreDemoDrawings, storeDemoDrawing } from './drawingStorage';
 import { projectPermissions } from '../lib/permissions';
 import { PIN_STATUSES } from '../features/drawings/viewerModel';
@@ -35,11 +35,11 @@ function seed() {
   fileTokens = new Map();
   restoring = undefined;
   for (const item of getMockItems())
-    if (!drawings.has(item.drawing.id)) {
-      drawings.set(item.drawing.id, {
-        id: item.drawing.id,
+    if (item.drawing && !drawings.has(item.drawing.id)) {
+      drawings.set(item.drawing?.id, {
+        id: item.drawing?.id,
         project_id: item.project_id,
-        name: item.drawing.name,
+        name: item.drawing?.name,
         sheet_number: null,
         page_count: 2,
         file_size_bytes: 2048,
@@ -78,7 +78,10 @@ function pinsFor(drawingId: string, userId?: string, all = true) {
   return getMockItems()
     .filter(
       (item) =>
-        item.drawing.id === drawingId && !item.is_voided && (all || item.assignee_id === userId),
+        !!item.pin &&
+        item.drawing?.id === drawingId &&
+        !item.is_voided &&
+        (all || item.assignee_id === userId),
     )
     .map((item) => {
       let location = {
@@ -86,6 +89,7 @@ function pinsFor(drawingId: string, userId?: string, all = true) {
         y: 0.3 + (item.item_number % 2) * 0.3,
         page_number: (item.item_number % 2) + 1,
       };
+      if (item.pin) location = { x: item.pin.x, y: item.pin.y, page_number: item.pin.page_number };
       try {
         const saved: unknown = JSON.parse(
           sessionStorage.getItem(`punchlist-demo-pin:${item.id}`) ?? 'null',
@@ -102,7 +106,7 @@ function pinsFor(drawingId: string, userId?: string, all = true) {
         /* Optional demo session storage. */
       }
       return {
-        id: `pin-${item.id}`,
+        id: item.pin!.id,
         drawing_id: drawingId,
         punch_item_id: item.id,
         item_number: item.item_number,
@@ -123,6 +127,67 @@ export function drawingHandlers({ path, currentUser, error, pause }: Deps) {
   };
 
   return [
+    http.post(path('/drawings/:drawingId/pins'), async ({ request, params }) => {
+      const fail = await pause('pin-save');
+      if (fail) return fail;
+      await restore();
+      const drawing = drawings.get(String(params.drawingId));
+      if (!drawing) return error(404, 'not_found');
+      const { permissions } = context(request, drawing.project_id);
+      if (!permissions.canPlacePins) return error(403, 'forbidden');
+      if (drawing.is_archived) return error(409, 'drawing_archived');
+      const parsed = z
+        .object({
+          punch_item_id: z.string(),
+          page_number: z.number().int().min(1).max(drawing.page_count),
+          x: z.number().min(0).max(1),
+          y: z.number().min(0).max(1),
+        })
+        .safeParse(await request.json());
+      if (!parsed.success) return error(422, 'validation');
+      const item = getMockItems().find(
+        (i) =>
+          i.id === parsed.data.punch_item_id && i.project_id === drawing.project_id && !i.is_voided,
+      );
+      if (!item) return error(422, 'pin_item_project');
+      if (item.pin) {
+        if (
+          item.pin.drawing_id === drawing.id &&
+          item.pin.page_number === parsed.data.page_number &&
+          Math.abs(item.pin.x - parsed.data.x) < 0.000001 &&
+          Math.abs(item.pin.y - parsed.data.y) < 0.000001
+        )
+          return HttpResponse.json(pinsFor(drawing.id).find((p) => p.punch_item_id === item.id));
+        return error(409, 'pin_exists');
+      }
+      persistMockItemPin(
+        item,
+        {
+          id: crypto.randomUUID(),
+          drawing_id: drawing.id,
+          page_number: parsed.data.page_number,
+          x: parsed.data.x,
+          y: parsed.data.y,
+        },
+        { id: drawing.id, name: drawing.name },
+      );
+      return HttpResponse.json(
+        pinsFor(drawing.id).find((p) => p.punch_item_id === item.id),
+        { status: 201 },
+      );
+    }),
+    http.delete(path('/pins/:pinId'), async ({ request, params }) => {
+      const fail = await pause('pin-remove');
+      if (fail) return fail;
+      const item = getMockItems().find((i) => i.pin?.id === params.pinId);
+      if (!item) return error(404, 'not_found');
+      const { permissions } = context(request, item.project_id);
+      if (!permissions.canRemovePins) return error(403, 'forbidden');
+      const drawing = drawings.get(item.pin!.drawing_id);
+      if (drawing?.is_archived || item.is_voided) return error(409, 'drawing_archived');
+      persistMockItemPin(item, null, null);
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.get(path('/drawings/:drawingId'), async ({ request, params }) => {
       const fail = await pause('drawing');
       if (fail) return fail;
@@ -155,13 +220,13 @@ export function drawingHandlers({ path, currentUser, error, pause }: Deps) {
     http.patch(path('/pins/:pinId'), async ({ request, params }) => {
       const fail = await pause('pin-save');
       if (fail) return fail;
-      const item = getMockItems().find((candidate) => `pin-${candidate.id}` === params.pinId);
+      const item = getMockItems().find((candidate) => candidate.pin?.id === params.pinId);
       if (!item) return error(404, 'not_found');
       const { user, permissions, project } = context(request, item.project_id);
       if (!user) return error(401, 'unauthorized');
       if (!permissions.canRepositionPins || project?.is_archived) return error(403, 'forbidden');
       await restore();
-      const drawing = drawings.get(item.drawing.id);
+      const drawing = item.drawing && drawings.get(item.drawing.id);
       if (!drawing || drawing.is_archived) return error(409, 'archived');
       const parsed = z
         .object({
@@ -176,8 +241,7 @@ export function drawingHandlers({ path, currentUser, error, pause }: Deps) {
       } catch {
         return error(503, 'demo_storage_unavailable');
       }
-      item.version += 1;
-      item.updated_at = new Date().toISOString();
+      persistMockItemPin(item, { ...item.pin!, ...parsed.data }, item.drawing);
       return HttpResponse.json(pinsFor(drawing.id).find((pin) => pin.punch_item_id === item.id));
     }),
     http.post(path('/projects/:projectId/drawings/upload-url'), async ({ request, params }) => {

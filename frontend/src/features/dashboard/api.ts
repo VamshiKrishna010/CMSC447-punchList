@@ -54,7 +54,7 @@ export const assignedSchema = z.object({
   ]),
   location: z.string().nullable(),
   due_date: z.iso.date().nullable(),
-  drawing: z.object({ id: z.string(), name: z.string() }),
+  drawing: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export const useProjects = () => {
   const { user } = useAuth();

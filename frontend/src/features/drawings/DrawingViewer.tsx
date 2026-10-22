@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '../../components/Button';
 import { ErrorState } from '../../components/ErrorState';
 import { PlaceholderPage } from '../placeholders/PlaceholderPage';
@@ -83,6 +83,8 @@ function DrawingWorkspace({
   items: Items;
 }) {
   const permissions = projectPermissions(project);
+  const [params] = useSearchParams();
+  const targetHandled = useRef('');
   const viewport = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ pointerId: number; start: Point; pan: Point; moved: boolean } | null>(
@@ -92,7 +94,9 @@ function DrawingWorkspace({
   const [contentSize, setContentSize] = useState<Size>({ width: 1000, height: 700 });
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() =>
+    Math.min(drawing.page_count, Math.max(1, Number(params.get('page')) || 1)),
+  );
   const [pageCount, setPageCount] = useState(drawing.page_count);
   const [ready, setReady] = useState(false);
   const [fileError, setFileError] = useState(false);
@@ -103,10 +107,12 @@ function DrawingWorkspace({
   const [movingItem, setMovingItem] = useState<string>();
   const [draft, setDraft] = useState<{ point: Point; page: number } | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
+  const [focusPin, setFocusPin] = useState<string>();
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
   const [assignee, setAssignee] = useState('');
   const [showClosed, setShowClosed] = useState(false);
+  const [notice, setNotice] = useState('');
   const scale = fitScale(viewSize, contentSize) * zoom;
   const canPlace = permissions.canPlacePins && !drawing.is_archived;
   const canMove = permissions.canRepositionPins && !drawing.is_archived;
@@ -139,17 +145,21 @@ function DrawingWorkspace({
       window.removeEventListener('resize', measure);
     };
   }, []);
-  const linked = drawing.pins.flatMap((pin) => {
-    const item = items.find(
-      (candidate) =>
-        candidate.id === pin.punch_item_id &&
-        candidate.project_id === project.id &&
-        candidate.drawing.id === drawing.id,
-    );
-    return item && pin.drawing_id === drawing.id && pin.page_number <= pageCount
-      ? [{ pin, item }]
-      : [];
-  });
+  const linked = useMemo(
+    () =>
+      drawing.pins.flatMap((pin) => {
+        const item = items.find(
+          (candidate) =>
+            candidate.id === pin.punch_item_id &&
+            candidate.project_id === project.id &&
+            candidate.drawing?.id === drawing.id,
+        );
+        return item && pin.drawing_id === drawing.id && pin.page_number <= pageCount
+          ? [{ pin, item }]
+          : [];
+      }),
+    [drawing.pins, items, project.id, drawing.id, pageCount],
+  );
   const visible = linked.filter(
     ({ pin, item }) =>
       pin.page_number === page &&
@@ -159,6 +169,33 @@ function DrawingWorkspace({
         (assignee === 'unassigned' ? !item.assignee_id : item.assignee_id === assignee)) &&
       (showClosed || item.status !== 'completed'),
   );
+  useEffect(() => {
+    const wanted = params.get('pin');
+    if (!wanted || targetHandled.current === wanted || !ready) return;
+    const target = linked.find(({ pin }) => pin.id === wanted);
+    if (!target) return;
+    if (page !== target.pin.page_number) {
+      setReady(false);
+      setPage(target.pin.page_number);
+      return;
+    }
+    targetHandled.current = wanted;
+    setShowClosed(true);
+    setSelectedId(wanted);
+    setFocusPin(wanted);
+    setPan({
+      x: (0.5 - target.pin.x) * contentSize.width * scale,
+      y: (0.5 - target.pin.y) * contentSize.height * scale,
+    });
+  }, [params, linked, ready, page, contentSize, scale]);
+  useEffect(() => {
+    const target = linked.find(({ pin }) => pin.id === focusPin);
+    if (target && ready)
+      setPan({
+        x: (0.5 - target.pin.x) * contentSize.width * scale,
+        y: (0.5 - target.pin.y) * contentSize.height * scale,
+      });
+  }, [focusPin, linked, ready, contentSize, scale]);
   const selected = visible.find(({ pin }) => pin.id === selectedId);
   const assignees = new Map(
     linked.flatMap(({ item }) =>
@@ -166,6 +203,7 @@ function DrawingWorkspace({
     ),
   );
   const fit = () => {
+    setFocusPin(undefined);
     setZoom(1);
     setPan({ x: 0, y: 0 });
   };
@@ -188,7 +226,15 @@ function DrawingWorkspace({
     transform: `translate(${(viewSize.width - contentSize.width * scale) / 2 + pan.x}px, ${(viewSize.height - contentSize.height * scale) / 2 + pan.y}px) scale(${scale})`,
   };
   return (
-    <div className="drawing-viewer">
+    <div
+      className="drawing-viewer"
+      onKeyDownCapture={(event) => {
+        if (event.key === 'Escape' && placing && !draft) {
+          event.preventDefault();
+          cancel();
+        }
+      }}
+    >
       <DrawingToolbar
         projectId={project.id}
         name={drawing.name}
@@ -206,6 +252,11 @@ function DrawingWorkspace({
           setDraft(null);
         }}
       />
+      {notice && (
+        <p role="status" className="border-b border-rule px-4 py-3 text-sm">
+          {notice}
+        </p>
+      )}
       <div className="drawing-filters">
         {[
           {
@@ -320,6 +371,7 @@ function DrawingWorkspace({
               ArrowDown: { x: 0, y: -50 },
             };
             if (directions[event.key]) {
+              setFocusPin(undefined);
               event.preventDefault();
               const delta = directions[event.key];
               setPan((current) => ({ x: current.x + delta.x, y: current.y + delta.y }));
@@ -344,6 +396,7 @@ function DrawingWorkspace({
             if (!current || current.pointerId !== event.pointerId) return;
             const point = { x: event.clientX, y: event.clientY };
             current.moved ||= isDrag(current.start, point);
+            if (current.moved) setFocusPin(undefined);
             if (current.moved)
               setPan({
                 x: current.pan.x + point.x - current.start.x,
@@ -428,6 +481,7 @@ function DrawingWorkspace({
                 selected={selectedId === pin.id}
                 onSelect={() => {
                   setSelectedId(pin.id);
+                  setFocusPin(undefined);
                   setPlacing(false);
                   setMovingItem(undefined);
                 }}
@@ -454,11 +508,17 @@ function DrawingWorkspace({
             drawingId={drawing.id}
             itemId={selected.item.id}
             onClose={() => {
+              setFocusPin(undefined);
               setSelectedId(undefined);
               viewport.current?.focus();
             }}
             canMove={canMove}
-            canRemove={permissions.canManagePermissions}
+            canRemove={permissions.canRemovePins && !drawing.is_archived}
+            pinId={selected.pin.id}
+            onRemoved={() => {
+              setSelectedId(undefined);
+              setNotice('Pin removed. The punch item has been kept.');
+            }}
             onMove={() => {
               setMovingItem(selected.item.id);
               setPlacing(true);
@@ -483,6 +543,7 @@ function DrawingWorkspace({
           onCancel={cancel}
           onSaved={(pinId) => {
             setSelectedId(pinId);
+            setNotice(movingItem ? 'Pin moved successfully.' : 'Pin saved successfully.');
             cancel();
           }}
         />

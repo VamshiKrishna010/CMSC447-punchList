@@ -73,6 +73,7 @@ export function projectPermissions(project?: Membership, userId?: string, item?:
     // SRS 4.4.1: only Admins upload, rename, or archive drawings (backend Perm.drawing_manage).
     canManageDrawings: canManagePermissions(project) || (!!project && project.my_role === 'power_collaborator' && project.access?.can_upload_drawings === true),
     canPlacePins: canCreateItems(project) && !project?.is_archived,
+    canRemovePins: canCreateItems(project) && !project?.is_archived && project?.access?.can_reposition_pins !== false,
     canRepositionPins: canCreateItems(project) && !project?.is_archived && project?.access?.can_reposition_pins !== false,
     canReadReports: !!project && (project.my_role === 'admin' || (project.my_role === 'power_collaborator' && project.access?.can_read_reports === true)),
   };

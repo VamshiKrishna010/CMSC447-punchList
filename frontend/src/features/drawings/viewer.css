@@ -131,6 +131,18 @@
   }
 }
 @media (max-width: 600px) {
+  .drawing-details {
+    position: fixed;
+    z-index: 20;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    max-height: 58dvh;
+    border-radius: 12px 12px 0 0;
+    border: 1px solid var(--color-rule);
+    background: var(--color-paper);
+    box-shadow: 0 -8px 30px #0002;
+  }
   .drawing-viewer {
     margin: 12px;
   }

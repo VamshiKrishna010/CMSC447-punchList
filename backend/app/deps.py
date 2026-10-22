@@ -81,6 +81,8 @@ def item_context(db: Session, user: User, item_id: uuid.UUID) -> tuple[ProjectCo
         ctx = project_context(db, user, item.project_id)
     except ApiError:
         raise not_found("punch item") from None
+    if ctx.role == RoleKey.collaborator and item.assigned_to != ctx.member.id:
+        raise not_found("punch item")
     return ctx, item
 
 

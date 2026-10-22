@@ -22,6 +22,8 @@ copy .env.example .env
 
 ## Checks
 
+Drawing pin placement uses migration `0002`: existing items may be unpinned, linked through `POST /drawings/{id}/pins`, moved through the existing PATCH route, and unlinked through `DELETE /pins/{id}` without deleting work or history. Apply `.venv\Scripts\python -m alembic upgrade head` before starting an existing installation; do not reset its database. One active pin per item remains the supported model. See `frontend/src/features/drawings/README.md` for contracts and verification.
+
 ```powershell
 .venv\Scripts\python -m pytest              # 120 tests
 .venv\Scripts\python -m pytest --cov=app    # 85% coverage (SRS 8.10.2 asks for 70%)
@@ -62,5 +64,5 @@ tests/
 
 - Background jobs (exports, emails, reminders) run in-process (FastAPI background tasks plus an asyncio scheduler), not on Celery + Redis (SRS 7.3.5). The job functions in `services/jobs.py` and `services/exports.py` are ready to be wrapped as Celery tasks.
 - The MinIO/S3 storage adapter (`S3Storage`) is written but untested; tests and local runs use `LocalStorage`.
-- The frontend (by design) shows Collaborators only their own items and restricts "close" to Admins. The API follows SRS Table 4.1: Collaborators can read all project items, and an assignee or Power Collaborator can mark an item Completed.
+- Collaborator item reads and drawing pins are restricted to assigned work on the backend as well as the frontend. The existing Completed workflow remains; independently verified Closed and Ready for Review states are not implemented.
 - The workspace flag `is_system_admin` was added so a fresh install can create its first project (SRS gives project creation to Admins, who are per-project).

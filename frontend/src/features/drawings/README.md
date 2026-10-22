@@ -1,42 +1,42 @@
-# Drawing viewer and pins
+# Drawing pin placement
 
-Open **Drawings & Pins** inside a project and choose **Open Drawing**. The viewer uses a locally bundled PDF.js worker, renders at the current zoom/device pixel ratio (with a memory cap), supports page navigation, drag/touch pan, zoom/reset/fit, keyboard panning/zooming, and responsive item details. Pin tips use normalized coordinates on the actual page rectangle; toolbar/margins are excluded. Pins and PDF content share one transform. Dragging never places a pin.
+The existing viewer now links existing project punch items through working backend storage. Admins and Power Collaborators can place, move, and remove pins; Collaborators see only assigned item pins and cannot modify them. All routes resolve current project membership independently. Item detail reads and project item lists also enforce collaborator ownership server-side.
 
-PDF, PNG, and JPG uploads are supported up to 100 MB. PNG/JPG sources are embedded without downsampling in a PDF using pdf-lib, since the existing backend accepts PDF only. The list therefore correctly labels stored drawings as PDF. Existing upload-url, binary PUT, and confirm operations are reused. A drawing record is shown only after confirmation succeeds. Failed saves remain retryable and duplicate submissions are prevented.
+## Run against the backend
 
-## Existing backend operations used
-
-- `GET /projects/{project_id}/drawings` for metadata.
-- `GET /drawings/{drawing_id}` for a signed file URL and page-specific pins.
-- `GET /projects/{project_id}/punch-items?limit=500&offset=...` for authorized item data, paginated. Collaborator requests also pass the supported `assignee_id` filter. Responses are checked again against project and ownership before rendering.
-- `GET /punch-items/{item_id}` for details and photos, only after selecting a permitted pin.
-- `PATCH /pins/{pin_id}` with `{ "x": 0.42, "y": 0.68, "page_number": 1 }` to persist an existing pin's new location. Its item, drawing and project remain the same.
-
-Drawing access is checked before mounting the viewer. The route verifies that the returned drawing belongs to its project. Only pins matched to permitted project items are mounted; collaborator ownership is checked before requesting and showing details. Central permissions control placement and movement. Archived drawings/projects are read-only. Server authorization remains mandatory: the current backend's collaborator read permissions are broader than this frontend policy and must be aligned by the backend team.
-
-## Backend limits and planned contract (not implemented)
-
-Every existing backend punch item must already have exactly one pin (`PunchItem.pin_id` is non-nullable). There is no pin-create/link or pin-delete operation. The existing move operation cannot change drawings. Consequently:
-
-- **Place Pin** lets a user pick a location and select an existing project item. If that item already has a pin on this drawing, confirmation clearly says it moves the existing pin and saves through the real move endpoint.
-- Items from another drawing can be selected to inspect the limitation, but confirmation is disabled. No item is created automatically. Cancel never writes.
-- Admins see a disabled **Remove Pin** control explaining the missing operation.
-- Power Collaborator upload controls require an explicit optional `access.can_upload_drawings` grant. The current server permits uploads only to Admins; it must implement such a grant before a Power Collaborator upload can succeed. `access.can_reposition_pins: false` can restrict role-permitted movement. These optional response fields do not create APIs or alter the database.
-
-For a later backend implementation, the proposed **planned** link operation is `POST /drawings/{drawing_id}/pins` with `{ "punch_item_id": "existing-item-id", "page_number": 1, "x": 0.42, "y": 0.68 }`. It must verify project/drawing/item membership, role and grants, writable state, page bounds, normalized coordinates, item version/concurrency and the one-pin-per-item policy, and return the existing `PinOut` shape. A **planned** `DELETE /pins/{pin_id}` needs an explicit decision about unpinned items and a reviewed schema migration or alternative representation. Neither operation is called by this frontend.
-
-The current API has `open`, `in_progress`, `completed` only. The viewer derives red/yellow/green from those current item statuses, ignores the server's independent pin `color` field, and labels green **Closed / Completed** in its legend. The blue **Ready for Review** legend entry documents the requested future state; it is not synthesized. `completed` is not claimed to be independently verified Closed. A real ready-for-review/verified-closed workflow requires a coordinated backend status migration, transition rules and frontend contract update.
-
-## Local demo and validation
-
-MSW includes two-page demo plans and the same existing GET/move operations. Demo uploads are stored in IndexedDB and demo pin positions in sessionStorage so they survive page reloads. These stores are used only by development mocks and never determine production roles. Demo file URLs use per-drawing tokens. PDFs are generated/validated with pdf-lib; real rendering still uses PDF.js. User changes to item status are reflected by 5-second polling and cache invalidation.
-
-Unit/component tests cover coordinate invariance, drag rejection, page isolation, filters, details, role boundaries, cross-project rejection, cancel/failed-save behavior, existing-pin persistence, status changes, and upload validation. `scripts/verify-drawing-viewer.mjs` additionally exercises real PDF rendering, zoom/pan/resize alignment, saved positions after browser reload, image upload/conversion, and mobile layouts in installed Chrome. It uses temporary Playwright tools outside app dependencies:
+From `backend`, apply the migration before starting the API:
 
 ```powershell
-$env:PUNCHLIST_QA_DIR = "$env:TEMP\punchlist-drawing-qa"
-$env:PUNCHLIST_QA_URL = 'http://127.0.0.1:5180'
-node scripts/verify-drawing-viewer.mjs
+.venv\Scripts\python.exe -m alembic upgrade head
+.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-Run the development server with mocks enabled at that URL first. Browser results/screenshots are written under `verification/`. Test outcomes must be assessed from the current run; this file does not assert that unrun checks passed.
+From `frontend`, run `npm.cmd run dev:api`. The normal `npm.cmd run dev` uses isolated MSW demo data; demo persistence is not production database persistence. Do not reset or reseed an existing database to apply this change.
+
+## Workflow
+
+Create a punch item from its project's Punch Items page first. Items may now exist without a pin. Open a project drawing, click Place Pin, click the page or choose its center, search/select an existing item, and Save Pin. The dialog includes drawing/page, item ID, title, status, assignee, and editable percentage coordinates. Cancel or Escape discards the preview without writing. Failed saves retain the preview and entered values, and duplicate submits are guarded.
+
+Click a saved pin for details/photos and full-item navigation. Move Pin previews another position on the same page and reuses PATCH; the original saved location remains until confirmation. Remove Pin requires confirmation and removes only the location, preserving the item, photos, comments, and history. Item details show View on Drawing only when a permitted pin exists. Its deep link selects the correct page, centers/highlights the pin, and opens details. Small screens use a closable bottom sheet.
+
+## API and schema
+
+- Existing GET drawing and project-item endpoints load pins and permitted items.
+- `POST /drawings/{drawing_id}/pins` accepts `{punch_item_id, page_number, x, y}` and returns the saved PinOut. Same-project, active item/drawing, bounds, page, role, and project writeability are checked. An identical retry returns the same pin. A different active location returns 409.
+- Existing `PATCH /pins/{pin_id}` saves movement.
+- `DELETE /pins/{pin_id}` unlinks and deletes the pin without deleting the item.
+- Existing item creation accepts an omitted/null pin; item and assignment responses return nullable drawing references, and item responses return nullable pins. Lists, status updates, reports and the frontend handle unpinned items.
+
+Migration 0002 makes PunchItem.pin_id nullable while retaining its unique foreign key. Existing pins/items remain intact. One active pin per item is the existing model's policy; remove a location before linking a different drawing. Multiple locations per item would require a separate schema change, so no location chooser is shown. Pin link/remove operations append existing Edited history actions with operation details, and all pin writes increment item versions. Drawing colors are derived from current item status rather than the legacy stored color.
+
+SQLite migration recreates the item table with foreign keys temporarily disabled outside the migration transaction, checks referential integrity, then restores enforcement. Migration tests exercise a populated database and preserve history. Downgrade refuses unpinned items instead of deleting data. PostgreSQL retains transactional ALTER behavior; PostgreSQL execution is not covered by local SQLite tests.
+
+Current statuses are Open (red #DC2626), In Progress (yellow #EAB308), and Completed (green #16A34A). Requested Ready for Review blue and verified Closed require a workflow migration; those states are not fabricated. Pin labels/icons supplement color and the viewer explains the current workflow.
+
+## Verification
+
+Backend tests exercise real Alembic schemas, role/assignment restrictions, cross-project rejection, page/coordinate bounds, idempotent creation, move/delete/relink, preserved items/history, and migration compatibility. Frontend tests exercise previews, cancel, failed saves, links, colors, and permission-aware controls.
+
+`scripts/verify-pin-placement.mjs` runs against the real API with mocks disabled. It creates an item, uploads a two-page PDF, links a pin, retries an injected failure, tests duplicate protection, reloads, zooms/pans/resizes, follows View on Drawing, moves/removes the pin and verifies the item remains. It uses the temporary Playwright setup described in the frontend README and writes `verification/pin-placement-report.json`.
+
+MSW mirrors these same operations for isolated UI testing and keeps demo item/pin relationships in sessionStorage across reloads. Production authorization never uses those records.

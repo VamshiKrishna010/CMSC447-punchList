@@ -10,7 +10,7 @@ Overview work and drawing pins share `useProjectWork` in `drawings/viewerApi.ts`
 
 The inspected Project model and strict input schemas support name, description, location, companies and archive state. They have no start/end dates or Planned/On Hold/Completed lifecycle. Schedule and status fields are visibly disabled; no unsupported fields are sent or stored. Adding lifecycle/schedule persistence requires a reviewed backend schema and API update, including end >= start validation. Active/Archived accurately reflects existing state. Ready for Review and independently verified Closed item counts are unavailable; Completed is labelled with the existing workflow meaning. No database models were modified.
 
-The existing backend permits broader collaborator item reads than this frontend. Aligning backend ownership restrictions remains required; UI filtering cannot replace server enforcement. There is no member-count field in project summaries, so authorized cards reuse the roster endpoint. A scoped aggregate would avoid per-card roster requests at larger scale.
+The backend now restricts collaborator item reads and drawing pins to assigned work, matching frontend ownership checks. There is no member-count field in project summaries, so authorized cards reuse the roster endpoint. A scoped aggregate would avoid per-card roster requests at larger scale.
 
 ## Development testing
 

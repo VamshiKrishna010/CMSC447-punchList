@@ -43,7 +43,7 @@ export function PinMarker({
         <path
           d="M15 39C12 33 1 25 1 15a14 14 0 1 1 28 0c0 10-11 18-14 24Z"
           fill={appearance.color}
-          stroke="#000"
+          stroke="#FFF"
           strokeWidth="1.5"
         />
         <text

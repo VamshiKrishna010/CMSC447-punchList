@@ -90,9 +90,76 @@ export function useMovePin(projectId: string) {
     },
     onSuccess: () =>
       Promise.all(
-        [['drawing'], ['drawings'], ['item'], ['items'], ['drawing-items'], ['item-history']].map(
-          (queryKey) => client.invalidateQueries({ queryKey }),
-        ),
+        [
+          ['drawing'],
+          ['drawings'],
+          ['item'],
+          ['items'],
+          ['drawing-items'],
+          ['item-history'],
+          ['pin-item'],
+          ['projects'],
+          ['assigned'],
+        ].map((queryKey) => client.invalidateQueries({ queryKey })),
+      ),
+  });
+}
+
+export function useLinkPin(projectId: string, drawingId: string) {
+  const access = useProjectAccess(projectId);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: {
+      punch_item_id: string;
+      page_number: number;
+      x: number;
+      y: number;
+    }) => {
+      if (!access.permissions.canPlacePins) throw new ApiError(403, 'forbidden');
+      return api(
+        `/drawings/${drawingId}/pins`,
+        { method: 'POST', body: JSON.stringify(body) },
+        pinSchema,
+      );
+    },
+    onSuccess: () =>
+      Promise.all(
+        [
+          'drawing',
+          'drawings',
+          'item',
+          'items',
+          'drawing-items',
+          'pin-item',
+          'item-history',
+          'projects',
+          'assigned',
+        ].map((key) => client.invalidateQueries({ queryKey: [key] })),
+      ),
+  });
+}
+
+export function useRemovePin(projectId: string) {
+  const access = useProjectAccess(projectId);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (pinId: string) => {
+      if (!access.permissions.canRemovePins) throw new ApiError(403, 'forbidden');
+      return api(`/pins/${pinId}`, { method: 'DELETE' });
+    },
+    onSuccess: () =>
+      Promise.all(
+        [
+          'drawing',
+          'drawings',
+          'item',
+          'items',
+          'drawing-items',
+          'pin-item',
+          'item-history',
+          'projects',
+          'assigned',
+        ].map((key) => client.invalidateQueries({ queryKey: [key] })),
       ),
   });
 }

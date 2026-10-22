@@ -4,7 +4,10 @@ import { IconButton } from '../../components/IconButton';
 import { ErrorState } from '../../components/ErrorState';
 import { PRIORITY_LABEL } from '../../lib/types';
 import type { ProjectSummary } from '../../lib/types';
-import { usePinItemDetail } from './viewerApi';
+import { usePinItemDetail, useRemovePin } from './viewerApi';
+import { useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { FormAlert } from '../../components/FormAlert';
 import { PIN_STATUSES } from './viewerModel';
 
 export function PinDetails({
@@ -15,6 +18,8 @@ export function PinDetails({
   onMove,
   canMove,
   canRemove,
+  pinId,
+  onRemoved,
 }: {
   project: ProjectSummary;
   drawingId: string;
@@ -23,9 +28,13 @@ export function PinDetails({
   onMove: () => void;
   canMove: boolean;
   canRemove: boolean;
+  pinId: string;
+  onRemoved: () => void;
 }) {
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const remove = useRemovePin(project.id);
   const query = usePinItemDetail(project, itemId);
-  const item = query.isSuccess && query.data.drawing.id === drawingId ? query.data : undefined;
+  const item = query.isSuccess && query.data.drawing?.id === drawingId ? query.data : undefined;
   return (
     <aside aria-label="Selected punch item" className="drawing-details">
       <div className="mb-5 flex items-center justify-between gap-3">
@@ -86,15 +95,53 @@ export function PinDetails({
           <Button to={`/projects/${project.id}/items/${item.id}`} variant="primary">
             View Full Punch Item
           </Button>
-          {canMove && <Button onClick={onMove}>Reposition Pin</Button>}
+          {canMove && <Button onClick={onMove}>Move Pin</Button>}
           {canRemove && (
             <div>
-              <Button disabled title="The backend cannot delete a pin while its punch item exists.">
-                Remove Pin
-              </Button>
-              <p className="t-meta mt-2 text-graphite">
-                Pin removal is not supported by the current API.
-              </p>
+              <Button onClick={() => setConfirmRemove(true)}>Remove Pin</Button>
+              <Dialog.Root
+                open={confirmRemove}
+                onOpenChange={(value) => {
+                  if (!remove.isPending) setConfirmRemove(value);
+                }}
+              >
+                <Dialog.Portal>
+                  <Dialog.Overlay className="fixed inset-0 z-30 bg-ink/40" />
+                  <Dialog.Content className="pin-placement-dialog">
+                    <Dialog.Title className="t-h2">Remove Pin?</Dialog.Title>
+                    <Dialog.Description className="my-4 text-sm">
+                      Only this drawing location will be removed. The punch item, photos, comments,
+                      and history will remain.
+                    </Dialog.Description>
+                    {remove.isError && (
+                      <FormAlert>
+                        Could not remove the pin. Nothing has been removed. Try again.
+                      </FormAlert>
+                    )}
+                    <div className="mt-5 flex gap-3">
+                      <Button disabled={remove.isPending} onClick={() => setConfirmRemove(false)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="primary"
+                        loading={remove.isPending}
+                        onClick={async () => {
+                          if (remove.isPending) return;
+                          try {
+                            await remove.mutateAsync(pinId);
+                            setConfirmRemove(false);
+                            onRemoved();
+                          } catch {
+                            /* The dialog shows the mutation error and preserves the pin. */
+                          }
+                        }}
+                      >
+                        Remove Pin
+                      </Button>
+                    </div>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
             </div>
           )}
         </div>

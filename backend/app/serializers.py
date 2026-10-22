@@ -159,7 +159,11 @@ def pin_out(item: PunchItem | None, pin) -> PinOut:
         page_number=pin.page_number,
         x=float(pin.x_position),
         y=float(pin.y_position),
-        color=pin.color,
+        color={ItemStatus.open: "#DC2626", ItemStatus.in_progress: "#EAB308", ItemStatus.completed: "#16A34A"}[
+            item.status
+        ]
+        if item
+        else pin.color,
         punch_item_id=item.id if item else None,
         item_number=item.item_number if item else None,
         status=item.status if item else None,
@@ -204,8 +208,8 @@ def items_out(db: Session, items: list[PunchItem]) -> list[ItemOut]:
             version=item.version,
             is_voided=item.is_voided,
             void_reason=item.void_reason,
-            pin=pin_out(item, item.pin),
-            drawing={"id": str(item.pin.drawing.id), "name": item.pin.drawing.drawing_name},
+            pin=pin_out(item, item.pin) if item.pin else None,
+            drawing={"id": str(item.pin.drawing.id), "name": item.pin.drawing.drawing_name} if item.pin else None,
             media_count=media.get(item.id, 0),
             comment_count=comments.get(item.id, 0),
         )
@@ -247,5 +251,5 @@ def assigned_out(item: PunchItem, project_name: str) -> AssignedItemOut:
         category=item.category,
         location=item.location,
         due_date=item.due_date,
-        drawing={"id": str(item.pin.drawing.id), "name": item.pin.drawing.drawing_name},
+        drawing={"id": str(item.pin.drawing.id), "name": item.pin.drawing.drawing_name} if item.pin else None,
     )

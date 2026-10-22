@@ -34,8 +34,8 @@ describe('Drawing coordinate transforms', () => {
     ).toBeLessThanOrEqual(600);
   });
   it('derives requested status colors and includes text/icons beyond color', () => {
-    expect(PIN_STATUSES.in_progress.color).toBe('#FDB515');
-    expect(PIN_STATUSES.ready_for_review.color).toBe('#175CD3');
+    expect(PIN_STATUSES.in_progress.color).toBe('#EAB308');
+    expect(PIN_STATUSES.ready_for_review.color).toBe('#2563EB');
     for (const appearance of Object.values(PIN_STATUSES)) {
       expect(appearance.symbol).not.toBe('');
       expect(appearance.label).not.toBe('');

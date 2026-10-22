@@ -43,7 +43,7 @@ export interface AssignedItem {
   category: Category;
   location: string | null;
   due_date: string | null; // 'YYYY-MM-DD'
-  drawing: { id: string; name: string };
+  drawing: { id: string; name: string } | null;
 }
 
 export type NotificationType =
@@ -118,7 +118,8 @@ export interface PunchItem {
   version: number;
   is_voided: boolean;
   void_reason: string | null;
-  drawing: { id: string; name: string };
+  pin?: { id: string; drawing_id: string; page_number: number; x: number; y: number } | null;
+  drawing: { id: string; name: string } | null;
   media_count: number;
   comment_count: number;
 }

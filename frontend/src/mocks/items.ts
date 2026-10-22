@@ -50,6 +50,15 @@ function seed() {
       const creatorId = roleOf('dana', assigned.project_id) === 'admin' ? 'dana' : 'priya';
       const item: PunchItem = {
         ...assigned,
+        pin: assigned.drawing
+          ? {
+              id: `pin-${assigned.id}`,
+              drawing_id: assigned.drawing.id,
+              page_number: (assigned.item_number % 2) + 1,
+              x: 0.2 + (assigned.item_number % 4) * 0.18,
+              y: 0.3 + (assigned.item_number % 2) * 0.3,
+            }
+          : null,
         assignee_id: userId,
         description: `Observed during the walkthrough in ${assigned.location}.`,
         is_overdue: isOverdue(assigned.due_date, assigned.status),
@@ -76,11 +85,42 @@ function seed() {
       ]);
     }
   }
+  try {
+    for (const item of JSON.parse(sessionStorage.getItem('punchlist-demo-created-items') ?? '[]'))
+      items.set(item.id, item);
+  } catch {
+    /* development storage */
+  }
 }
 seed();
 export const resetItemState = seed;
 export function getMockItems() {
+  for (const item of items.values()) {
+    try {
+      const saved = JSON.parse(
+        sessionStorage.getItem(`punchlist-demo-pin-link:${item.id}`) ?? 'null',
+      );
+      if (saved) {
+        item.pin = saved.pin;
+        item.drawing = saved.drawing;
+      }
+    } catch {
+      /* development storage */
+    }
+  }
   return [...items.values()];
+}
+export function persistMockItemPin(
+  item: PunchItem,
+  pin: PunchItem['pin'],
+  drawing: PunchItem['drawing'],
+) {
+  sessionStorage.setItem(`punchlist-demo-pin-link:${item.id}`, JSON.stringify({ pin, drawing }));
+  sessionStorage.removeItem(`punchlist-demo-pin:${item.id}`);
+  item.pin = pin;
+  item.drawing = drawing;
+  item.version++;
+  item.updated_at = new Date().toISOString();
 }
 
 const FORWARD: [ItemStatus, ItemStatus][] = [
@@ -96,7 +136,10 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
     return { user, role };
   };
   const itemContext = (request: Request, itemId: string) => {
-    const item = items.get(itemId);
+    const item = getMockItems().find((item) => item.id === itemId);
+    const scope = item ? context(request, item.project_id) : undefined;
+    if (scope?.role === 'collaborator' && item?.assignee_id !== scope.user?.id)
+      return { item: undefined, user: scope.user, role: scope.role };
     return {
       item,
       ...(item ? context(request, item.project_id) : { user: undefined, role: undefined }),
@@ -113,6 +156,62 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       .unshift({ id: ++sequence, action, actor, timestamp: new Date().toISOString(), details });
 
   return [
+    http.post(path('/projects/:projectId/punch-items'), async ({ request, params }) => {
+      const fail = await pause('item-create');
+      if (fail) return fail;
+      const projectId = String(params.projectId);
+      const { user, role } = context(request, projectId);
+      if (!user || !role) return error(404, 'not_found');
+      if (
+        role === 'collaborator' ||
+        projectsFor(user.id).find((p) => p.id === projectId)?.is_archived
+      )
+        return error(403, 'forbidden');
+      const body = (await request.json()) as {
+        title: string;
+        category: PunchItem['category'];
+        description?: string;
+      };
+      if (!body.title?.trim() || body.title.length > 100) return error(422, 'validation');
+      const item: PunchItem = {
+        id: crypto.randomUUID(),
+        project_id: projectId,
+        item_number:
+          Math.max(
+            0,
+            ...getMockItems()
+              .filter((i) => i.project_id === projectId)
+              .map((i) => i.item_number),
+          ) + 1,
+        title: body.title.trim(),
+        category: body.category,
+        description: body.description ?? null,
+        location: null,
+        status: 'open',
+        priority: 'medium',
+        due_date: null,
+        is_overdue: false,
+        assignee_id: null,
+        assignee: null,
+        created_by: person(user.id, projectId),
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        completed_at: null,
+        version: 1,
+        is_voided: false,
+        void_reason: null,
+        pin: null,
+        drawing: null,
+        media_count: 0,
+        comment_count: 0,
+      };
+      const saved = JSON.parse(sessionStorage.getItem('punchlist-demo-created-items') ?? '[]');
+      saved.push(item);
+      sessionStorage.setItem('punchlist-demo-created-items', JSON.stringify(saved));
+      items.set(item.id, item);
+      history.set(item.id, []);
+      return HttpResponse.json(item, { status: 201 });
+    }),
     http.get(path('/projects/:projectId/punch-items'), async ({ request, params }) => {
       const fail = await pause('items');
       if (fail) return fail;
@@ -122,9 +221,10 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       const query = new URL(request.url).searchParams;
       const statuses = query.get('status')?.split(',');
       const text = query.get('q')?.toLowerCase();
-      const list = [...items.values()]
+      const list = getMockItems()
         .filter((item) => item.project_id === params.projectId && !item.is_voided)
-        .filter((item) => !query.get('drawing_id') || item.drawing.id === query.get('drawing_id'))
+        .filter((item) => role !== 'collaborator' || item.assignee_id === user?.id)
+        .filter((item) => !query.get('drawing_id') || item.drawing?.id === query.get('drawing_id'))
         .filter(
           (item) => !query.get('assignee_id') || item.assignee_id === query.get('assignee_id'),
         )

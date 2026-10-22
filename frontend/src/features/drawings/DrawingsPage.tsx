@@ -58,7 +58,7 @@ export function DrawingsPage({ project }: { project: ProjectSummary }) {
                       ? 'Pin count unavailable'
                       : items.isPending
                         ? 'Loading pin count…'
-                        : `${items.data?.filter((item) => item.drawing.id === drawing.id).length ?? 0} items`}{' '}
+                        : `${items.data?.filter((item) => item.drawing?.id === drawing.id).length ?? 0} items`}{' '}
                     · {drawing.page_count} {drawing.page_count === 1 ? 'page' : 'pages'}
                   </p>
                 </div>

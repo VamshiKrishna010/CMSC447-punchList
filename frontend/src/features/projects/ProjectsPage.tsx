@@ -35,7 +35,7 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
   return (
     <article className="project-card">
       {counts ? (
-        <ProjectTile project={{ ...project, counts }} />
+        <ProjectTile project={{ ...project, counts }} showThumbnail={false} />
       ) : (
         <div className="project-panel">
           <Button to={`/projects/${project.id}`}>{project.name}</Button>

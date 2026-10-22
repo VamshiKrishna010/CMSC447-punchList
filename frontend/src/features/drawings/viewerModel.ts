@@ -15,11 +15,11 @@ export type DrawingPin = z.infer<typeof pinSchema>;
 export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };
 export const PIN_STATUSES = {
-  open: { label: 'Open', color: '#D62828', symbol: '○', text: '#FFFFFF' },
-  in_progress: { label: 'In Progress', color: '#FDB515', symbol: '◐', text: '#000000' },
-  ready_for_review: { label: 'Ready for Review', color: '#175CD3', symbol: '◇', text: '#FFFFFF' },
-  closed: { label: 'Closed', color: '#1E7B34', symbol: '✓', text: '#FFFFFF' },
-  completed: { label: 'Completed', color: '#1E7B34', symbol: '✓', text: '#FFFFFF' },
+  open: { label: 'Open', color: '#DC2626', symbol: '○', text: '#FFFFFF' },
+  in_progress: { label: 'In Progress', color: '#EAB308', symbol: '◐', text: '#000000' },
+  ready_for_review: { label: 'Ready for Review', color: '#2563EB', symbol: '◇', text: '#FFFFFF' },
+  closed: { label: 'Closed', color: '#16A34A', symbol: '✓', text: '#000000' },
+  completed: { label: 'Completed', color: '#16A34A', symbol: '✓', text: '#000000' },
 } as const;
 export type PinStatus = keyof typeof PIN_STATUSES;
 

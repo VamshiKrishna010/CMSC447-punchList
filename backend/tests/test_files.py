@@ -111,7 +111,7 @@ def add_photo(client, item, headers, data=PNG, content_type="image/png", name="p
 
 def test_media_attach_view_limit_and_remove(client, world, create_item):
     admin, collab = world["h"]["admin"], world["h"]["collab"]
-    item = create_item(world["project"].id, world["drawing"]["id"], admin)
+    item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=str(world["users"]["collab"].id))
     added = add_photo(client, item, collab)
     assert added.status_code == 201 and added.json()["uploaded_by"]["name"] == "Cal Collab"
     assert client.get(added.json()["url"]).content == PNG

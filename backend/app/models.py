@@ -338,7 +338,7 @@ class PunchItem(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("project.id"), index=True)
-    pin_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drawing_pin.id"), unique=True)
+    pin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("drawing_pin.id"), unique=True)
     item_number: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(Text)
@@ -356,7 +356,7 @@ class PunchItem(Base):
     is_voided: Mapped[bool] = mapped_column(Boolean, default=False)
     void_reason: Mapped[str | None] = mapped_column(String(500))
 
-    pin: Mapped[DrawingPin] = relationship(lazy="joined")
+    pin: Mapped[DrawingPin | None] = relationship(lazy="joined")
     assignee: Mapped[ProjectMember | None] = relationship(foreign_keys=[assigned_to], lazy="joined")
     creator: Mapped[ProjectMember] = relationship(foreign_keys=[created_by], lazy="joined")
 

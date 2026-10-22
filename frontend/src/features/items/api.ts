@@ -1,3 +1,4 @@
+import { pinSchema } from '../drawings/viewerModel';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient';
@@ -47,7 +48,11 @@ export const itemSchema = z.object({
   version: z.number().int(),
   is_voided: z.boolean(),
   void_reason: z.string().nullable(),
-  drawing: z.object({ id: z.string(), name: z.string() }),
+  pin: pinSchema
+    .pick({ id: true, drawing_id: true, page_number: true, x: true, y: true })
+    .nullable()
+    .optional(),
+  drawing: z.object({ id: z.string(), name: z.string() }).nullable(),
   media_count: z.number().int(),
   comment_count: z.number().int(),
 });
@@ -111,6 +116,28 @@ export function useProjectItems(projectId: string, filters: ItemFilters) {
     enabled: !!user,
     queryFn: () => api(`/projects/${projectId}/punch-items?${params}`, {}, itemListSchema),
     refetchInterval: 5_000, // SRS 8.5.1: changes visible to other users within 5 seconds
+  });
+}
+
+export function useCreateItem(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      title: string;
+      category: (typeof categories)[number];
+      description: string | null;
+    }) =>
+      api(
+        `/projects/${projectId}/punch-items`,
+        { method: 'POST', body: JSON.stringify(body) },
+        itemSchema,
+      ),
+    onSuccess: () =>
+      Promise.all(
+        ['items', 'drawing-items', 'projects'].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
   });
 }
 

@@ -41,7 +41,7 @@ def migrated_template():
     engine = make_engine("sqlite://", poolclass=StaticPool)
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.attributes["configure_logger"] = False
-    with engine.begin() as connection:
+    with engine.connect() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
     yield engine

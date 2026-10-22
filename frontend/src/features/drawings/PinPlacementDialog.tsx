@@ -4,7 +4,9 @@ import { Button } from '../../components/Button';
 import { FormAlert } from '../../components/FormAlert';
 import type { PunchItem, ProjectSummary } from '../../lib/types';
 import type { DrawingDetail } from './viewerApi';
-import { useMovePin } from './viewerApi';
+import { useMovePin, useLinkPin } from './viewerApi';
+import { ApiError } from '../../lib/apiClient';
+import { PIN_STATUSES } from './viewerModel';
 import type { Point } from './viewerModel';
 import { useProjectAccess } from '../projects/useProjectAccess';
 
@@ -36,8 +38,11 @@ export function PinPlacementDialog({
     y: (initialPoint.y * 100).toFixed(2),
   });
   const [message, setMessage] = useState('');
+  const [search, setSearch] = useState('');
   const submitting = useRef(false);
   const save = useMovePin(project.id);
+  const link = useLinkPin(project.id, drawing.id);
+  const pending = save.isPending || link.isPending;
   const access = useProjectAccess(project.id);
   const selected = items.find((item) => item.id === itemId);
   const existing = drawing.pins.find(
@@ -45,10 +50,17 @@ export function PinPlacementDialog({
   );
   const supported =
     !!selected &&
-    selected.drawing.id === drawing.id &&
-    !!existing &&
-    access.permissions.canRepositionPins &&
+    selected.project_id === project.id &&
+    (existing
+      ? selected.drawing?.id === drawing.id && access.permissions.canRepositionPins
+      : !selected.pin && !selected.drawing && access.permissions.canPlacePins) &&
     !drawing.is_archived;
+  const eligible = items.filter((item) => item.project_id === project.id && !item.is_voided);
+  const filtered = eligible.filter(
+    (item) =>
+      `${item.item_number} ${item.id} ${item.title}`.toLowerCase().includes(search.toLowerCase()) ||
+      item.id === itemId,
+  );
   const coordinatesValid = Object.values(coordinates).every(
     (value) =>
       value.trim() !== '' &&
@@ -79,30 +91,51 @@ export function PinPlacementDialog({
           className="pin-placement-dialog"
         >
           <Dialog.Title className="t-h2">
-            {movingItem ? 'Reposition Pin' : 'Place Pin'}
+            {movingItem ? 'Move Pin' : 'Link Pin to Punch Item'}
           </Dialog.Title>
           <Dialog.Description id="pin-placement-description" className="t-meta mt-3 text-graphite">
-            Select an existing punch item in {project.name}. No new punch item will be created.
+            Select an existing punch item in {project.name}. No new punch item will be created.{' '}
+            {drawing.name} · Page {page}.
           </Dialog.Description>
           <form
             className="mt-5 grid gap-4"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (!supported || !existing || !coordinatesValid || submitting.current) return;
+              if (!supported || !selected || !coordinatesValid || submitting.current) return;
               submitting.current = true;
               setMessage('');
               try {
-                const pin = await save.mutateAsync({ pinId: existing.id, point, page });
+                const pin = existing
+                  ? await save.mutateAsync({ pinId: existing.id, point, page })
+                  : await link.mutateAsync({
+                      punch_item_id: selected.id,
+                      page_number: page,
+                      ...point,
+                    });
                 onSaved(pin.id);
-              } catch {
+              } catch (error) {
                 setMessage(
-                  'The pin could not be saved. Check your access and connection, then try again.',
+                  error instanceof ApiError && error.code === 'pin_exists'
+                    ? 'This item already has a pin. Remove its existing location before linking it here.'
+                    : 'The pin could not be saved. Your temporary location is preserved. Check your access and connection, then try again.',
                 );
               } finally {
                 submitting.current = false;
               }
             }}
           >
+            {!movingItem && (
+              <label className="grid gap-2 text-sm">
+                Search punch items
+                <input
+                  className="min-h-11 rounded-control border border-field bg-paper px-3"
+                  value={search}
+                  disabled={pending}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by ID, number, or title"
+                />
+              </label>
+            )}
             <label className="grid gap-2 text-sm font-semibold">
               Punch item
               <select
@@ -110,21 +143,43 @@ export function PinPlacementDialog({
                 required
                 className="min-h-11 rounded-control border border-field bg-paper px-3"
                 value={itemId}
-                disabled={save.isPending || !!movingItem}
+                disabled={pending || !!movingItem}
                 onChange={(event) => {
                   setItemId(event.target.value);
                   setMessage('');
                 }}
               >
                 <option value="">Select a punch item</option>
-                {items.map((item) => (
+                {filtered.map((item) => (
                   <option key={item.id} value={item.id}>
                     #{item.item_number} {item.title}
-                    {item.drawing.id !== drawing.id ? ' (another drawing)' : ''}
+                    {item.drawing && item.drawing.id !== drawing.id
+                      ? ' (pinned on another drawing)'
+                      : ''}
                   </option>
                 ))}
               </select>
             </label>
+            {selected && (
+              <dl className="grid gap-2 text-sm">
+                <div>
+                  <dt>Punch Item ID</dt>
+                  <dd>{selected.id}</dd>
+                </div>
+                <div>
+                  <dt>Title</dt>
+                  <dd>{selected.title}</dd>
+                </div>
+                <div>
+                  <dt>Status</dt>
+                  <dd>{PIN_STATUSES[selected.status].label}</dd>
+                </div>
+                <div>
+                  <dt>Assigned user</dt>
+                  <dd>{selected.assignee?.name ?? 'Unassigned'}</dd>
+                </div>
+              </dl>
+            )}
             <p className="t-meta text-graphite">
               Page {page}. Position measured from the top-left of the drawing.
             </p>
@@ -139,23 +194,24 @@ export function PinPlacementDialog({
                     step="0.01"
                     required
                     className="min-h-11 w-full rounded-control border border-field bg-paper px-3"
-                    disabled={save.isPending}
+                    disabled={pending}
                     value={coordinates[axis]}
                     onChange={(event) => coordinate(axis, event.target.value)}
                   />
                 </label>
               ))}
             </div>
-            {!items.length && (
+            {!eligible.some((item) => !item.pin && !item.drawing) && !drawing.pins.length && (
               <p className="t-meta text-graphite">
-                Create a punch item first. There are no existing punch items available in this
-                project.
+                No eligible punch items. Create an item first, or remove an existing pin before
+                linking a new location.
+                <Button to={`/projects/${project.id}/items`}>Open Punch Items</Button>
               </p>
             )}
             {selected && !supported && (
               <FormAlert tone="info">
-                This item cannot be linked to this drawing yet. The API only moves an existing pin
-                on its current drawing; attaching or transferring a pin needs backend support.
+                This item already has a pin on another drawing, or your role does not permit moving
+                it. Remove its existing pin before linking another location.
               </FormAlert>
             )}
             {supported && (
@@ -166,17 +222,17 @@ export function PinPlacementDialog({
             )}
             {message && <FormAlert>{message}</FormAlert>}
             <div className="flex flex-wrap justify-end gap-3">
-              <Button disabled={save.isPending} onClick={onCancel}>
+              <Button disabled={pending} onClick={onCancel}>
                 Cancel
               </Button>
               <Button
                 type="submit"
                 variant="primary"
                 disabled={!supported || !coordinatesValid}
-                loading={save.isPending}
+                loading={pending}
                 loadingLabel="Saving pin…"
               >
-                Confirm Position
+                Save Pin
               </Button>
             </div>
           </form>
