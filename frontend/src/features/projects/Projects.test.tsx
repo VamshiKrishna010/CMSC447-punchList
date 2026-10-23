@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { http, HttpResponse } from 'msw';
@@ -57,6 +57,10 @@ describe('Integrated projects', () => {
     await renderSignedIn(routes, 'dana', '/projects/new');
     await userEvent.type(screen.getByRole('textbox', { name: 'Project Name' }), 'North Wing');
     await userEvent.type(screen.getByRole('textbox', { name: 'Location' }), 'Building 6');
+    fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-10-23' } });
+    fireEvent.change(screen.getByLabelText('Expected End Date'), {
+      target: { value: '2026-12-31' },
+    });
     await userEvent.click(screen.getByRole('button', { name: 'Create Project' }));
     await screen.findByRole('heading', { name: 'Project Overview' });
     const project = (await api<{ id: string; name: string }[]>('/projects')).find(
@@ -72,6 +76,10 @@ describe('Integrated projects', () => {
       `/projects/${project.id}/members`,
     );
     expect((await api<{ name: string }>(`/projects/${project.id}`)).name).toBe('North Wing');
+    expect(await api(`/projects/${project.id}`)).toMatchObject({
+      start_date: '2026-10-23',
+      end_date: '2026-12-31',
+    });
     expect(await api(`/projects/${project.id}/drawings`)).toEqual([]);
     expect((await api<unknown[]>(`/projects/${project.id}/members`)).length).toBe(1);
   });
@@ -80,13 +88,18 @@ describe('Integrated projects', () => {
     const name = await screen.findByRole('textbox', { name: 'Project Name' });
     await userEvent.clear(name);
     await userEvent.type(name, 'Updated Engineering');
+    fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('Expected End Date'), { target: { value: '2026-12-01' } });
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await screen.findByText('Project changes saved.');
     expect((await api<{ name: string }>('/projects/P1')).name).toBe('Updated Engineering');
+    expect(await api('/projects/P1')).toMatchObject({
+      start_date: '2026-11-01', end_date: '2026-12-01',
+    });
     expect(
       (await api<{ id: string; name: string }[]>('/projects')).find((p) => p.id === 'P1')?.name,
     ).toBe('Updated Engineering');
-    expect(screen.getByLabelText('Start Date')).toBeDisabled();
+    expect(screen.getByLabelText('Start Date')).toBeEnabled();
   });
   it.each(['marcus', 'priya'])(
     'prevents project creation and settings edits for %s',

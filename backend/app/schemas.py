@@ -153,6 +153,8 @@ class ProjectAccess(BaseModel):
 
 
 class ProjectSummaryOut(BaseModel):
+    start_date: date | None = None
+    end_date: date | None = None
     id: uuid.UUID
     name: str
     description: str | None = None
@@ -166,6 +168,8 @@ class ProjectSummaryOut(BaseModel):
 
 
 class ProjectIn(StrictModel):
+    start_date: date | None = None
+    end_date: date | None = None
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     location: str | None = Field(default=None, max_length=255)
@@ -173,6 +177,8 @@ class ProjectIn(StrictModel):
 
 
 class ProjectPatch(StrictModel):
+    start_date: date | None = None
+    end_date: date | None = None
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     location: str | None = Field(default=None, max_length=255)

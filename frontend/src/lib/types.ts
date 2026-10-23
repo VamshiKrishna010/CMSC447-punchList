@@ -22,6 +22,8 @@ export interface ProjectSummary {
   id: string;
   name: string;
   description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
   location: string | null;
   is_archived: boolean;
   my_role: ProjectRole;

@@ -6,11 +6,18 @@ import { useAuth } from '../auth/AuthContext';
 import { useProjectAccess } from './useProjectAccess';
 import { historySchema } from '../items/api';
 
-export const projectFormSchema = z.object({
-  name: z.string().trim().min(1, 'Enter a project name.').max(120),
-  description: z.string().max(2000).nullable(),
-  location: z.string().max(255).nullable(),
-});
+export const projectFormSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Enter a project name.').max(120),
+    description: z.string().max(2000).nullable(),
+    location: z.string().max(255).nullable(),
+    start_date: z.iso.date().nullable().optional(),
+    end_date: z.iso.date().nullable().optional(),
+  })
+  .refine((value) => !value.start_date || !value.end_date || value.end_date >= value.start_date, {
+    message: 'Expected end date must be on or after the start date.',
+    path: ['end_date'],
+  });
 export type ProjectInput = z.infer<typeof projectFormSchema>;
 export const projectDetailSchema = projectSchema.extend({
   companies: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),

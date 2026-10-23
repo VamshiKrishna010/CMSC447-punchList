@@ -250,6 +250,8 @@ class Role(Base):
 
 
 class Project(Base):
+    start_date: Mapped[date | None] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
     __tablename__ = "project"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)

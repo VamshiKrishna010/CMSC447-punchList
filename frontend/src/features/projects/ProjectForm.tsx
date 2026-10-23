@@ -14,6 +14,8 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
   const [name, setName] = useState(project?.name ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
   const [location, setLocation] = useState(project?.location ?? '');
+  const [startDate, setStartDate] = useState(project?.start_date ?? '');
+  const [endDate, setEndDate] = useState(project?.end_date ?? '');
   const [feedback, setFeedback] = useState('');
   const [success, setSuccess] = useState(false);
   const busy = useRef(false);
@@ -30,6 +32,8 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
           name,
           description: description.trim() || null,
           location: location.trim() || null,
+          start_date: startDate || null,
+          end_date: endDate || null,
         });
         if (!result.success) {
           setFeedback(result.error.issues[0].message);
@@ -91,8 +95,9 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
           <input
             className={inputClass}
             type="date"
-            disabled
-            aria-describedby="project-schedule-note"
+            value={startDate}
+            onChange={(event) => setStartDate(event.target.value)}
+            disabled={save.isPending || project?.is_archived}
           />
         </label>
         <label className="grid gap-2 text-sm">
@@ -100,8 +105,10 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
           <input
             className={inputClass}
             type="date"
-            disabled
-            aria-describedby="project-schedule-note"
+            value={endDate}
+            min={startDate || undefined}
+            onChange={(event) => setEndDate(event.target.value)}
+            disabled={save.isPending || project?.is_archived}
           />
         </label>
       </div>
@@ -121,8 +128,8 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
         </select>
       </label>
       <p id="project-schedule-note" className="t-meta text-graphite">
-        Dates and lifecycle statuses cannot be saved yet. Projects currently support Active or
-        Archived; new projects start Active.
+        Dates are optional. Projects currently support Active or Archived; new projects start
+        Active.
       </p>
       {project?.is_archived && (
         <FormAlert tone="info">This archived project is read-only.</FormAlert>
