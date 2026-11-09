@@ -1,9 +1,17 @@
-"""Test fixtures: a fresh in-memory database per test, built by the real Alembic migration."""
+"""Test fixtures: a fresh database per test, built by the real Alembic migration.
+
+In-memory SQLite by default. Set TEST_DATABASE_URL to run against PostgreSQL instead; that
+URL's database is only used to create and drop throwaway punchlist_test_* databases."""
 
 import io
 import os
 import tempfile
+import uuid
 from collections.abc import Callable
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+TEST_DATABASE_PREFIX = "punchlist_test_"
+TEMPLATE_DATABASE = f"{TEST_DATABASE_PREFIX}template"
 
 os.environ.update(
     {
@@ -20,6 +28,7 @@ import pytest  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from reportlab.pdfgen import canvas  # noqa: E402
+from sqlalchemy import make_url, text  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
@@ -35,21 +44,68 @@ PASSWORD = "Retrievers2026"
 PASSWORD_HASH = hash_password(PASSWORD)
 
 
-@pytest.fixture(scope="session")
-def migrated_template():
-    """Run the real migrations once; each test gets a byte-for-byte copy."""
-    engine = make_engine("sqlite://", poolclass=StaticPool)
+def run_migrations(engine) -> None:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.attributes["configure_logger"] = False
     with engine.begin() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
+
+
+def postgres_url(database: str) -> str:
+    return make_url(TEST_DATABASE_URL).set(database=database).render_as_string(hide_password=False)
+
+
+def drop_database(admin, name: str) -> None:
+    admin.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+
+
+@pytest.fixture(scope="session")
+def postgres_admin():
+    """An autocommit connection for CREATE/DROP DATABASE; None when running on SQLite."""
+    if not TEST_DATABASE_URL:
+        yield None
+        return
+    if not TEST_DATABASE_URL.startswith("postgresql"):
+        pytest.exit("TEST_DATABASE_URL must be a postgresql:// URL.", returncode=2)
+    engine = make_engine(TEST_DATABASE_URL, isolation_level="AUTOCOMMIT")
+    with engine.connect() as connection:
+        # Clear anything a crashed run left behind.
+        pattern = TEST_DATABASE_PREFIX.replace("_", r"\_") + "%"
+        leftovers = connection.scalars(text("SELECT datname FROM pg_database WHERE datname LIKE :p"), {"p": pattern})
+        for name in leftovers.all():
+            drop_database(connection, name)
+        yield connection
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def migrated_template(postgres_admin):
+    """Run the real migrations once; each test gets a byte-for-byte copy."""
+    if postgres_admin is not None:
+        postgres_admin.execute(text(f'CREATE DATABASE "{TEMPLATE_DATABASE}"'))
+        engine = make_engine(postgres_url(TEMPLATE_DATABASE))
+        run_migrations(engine)
+        engine.dispose()  # PostgreSQL can't copy a template that has open connections
+        yield TEMPLATE_DATABASE
+        drop_database(postgres_admin, TEMPLATE_DATABASE)
+        return
+    engine = make_engine("sqlite://", poolclass=StaticPool)
+    run_migrations(engine)
     yield engine
     engine.dispose()
 
 
 @pytest.fixture
-def session_factory(migrated_template):
+def session_factory(migrated_template, postgres_admin):
+    if postgres_admin is not None:
+        name = f"{TEST_DATABASE_PREFIX}{uuid.uuid4().hex}"
+        postgres_admin.execute(text(f'CREATE DATABASE "{name}" TEMPLATE "{migrated_template}"'))
+        engine = make_engine(postgres_url(name))
+        yield sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+        engine.dispose()
+        drop_database(postgres_admin, name)
+        return
     engine = make_engine("sqlite://", poolclass=StaticPool)
     source = migrated_template.raw_connection()
     target = engine.raw_connection()

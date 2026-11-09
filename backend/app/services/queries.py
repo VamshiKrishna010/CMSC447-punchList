@@ -106,6 +106,6 @@ def apply_sort(query: Select, sort: str | list[str]) -> Select:
             raise ApiError(422, "validation", f"Unknown sort field '{key}'.")
         if key.lstrip("-") == "due_date":
             order.append(PunchItem.due_date.is_(None))  # no due date sorts last
-        order.append(column.desc() if descending else column.asc())
+        order.append(column.desc().nulls_last() if descending else column.asc().nulls_first())
     order.append(PunchItem.item_number.asc())
     return query.order_by(*order)

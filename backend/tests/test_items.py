@@ -4,7 +4,8 @@ import uuid
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.models import ActivityHistory, Notification
 from app.services.dates import today
@@ -176,6 +177,18 @@ def test_every_change_is_recorded_with_old_and_new_values(client, world, create_
     with pytest.raises(RuntimeError, match="append-only"):
         db.flush()
     db.rollback()
+
+
+def test_database_refuses_history_changes_even_with_raw_sql(world, create_item, db):
+    create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"])
+    assert db.scalar(select(func.count()).select_from(ActivityHistory)) > 0
+    statements = ["UPDATE activity_history SET action = 'Edited'", "DELETE FROM activity_history"]
+    if db.get_bind().dialect.name == "postgresql":  # SQLite has no TRUNCATE
+        statements.append("TRUNCATE activity_history")
+    for statement in statements:
+        with pytest.raises(DBAPIError, match="append-only"):
+            db.execute(text(statement))
+        db.rollback()
 
 
 def test_void_hides_from_default_views_but_keeps_in_history(client, world, create_item):

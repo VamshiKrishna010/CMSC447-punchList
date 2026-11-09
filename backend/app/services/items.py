@@ -86,7 +86,10 @@ def create_item(db: Session, ctx: ProjectContext, body: ItemCreateIn) -> PunchIt
     assignee = resolve_assignee(db, ctx.project.id, body.assignee_id)
 
     # Lock the project row so concurrent creates never share a number (BR-12).
-    project = db.scalar(select(Project).where(Project.id == ctx.project.id).with_for_update())
+    # populate_existing replaces the copy this session loaded before it held the lock.
+    project = db.scalar(
+        select(Project).where(Project.id == ctx.project.id).with_for_update().execution_options(populate_existing=True)
+    )
     number = project.next_item_number
     project.next_item_number = number + 1
 
