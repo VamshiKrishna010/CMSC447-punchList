@@ -24,8 +24,6 @@ def upgrade() -> None:
     sa.Column('name', sa.String(length=120), nullable=False),
     sa.Column('type', sa.Enum('owner', 'general_contractor', 'subcontractor', 'architect_engineer', 'facilities', name='company_type', native_enum=False, create_constraint=True, length=40), nullable=False),
     sa.Column('contact_info', sa.String(length=255), nullable=True),
-    sa.CheckConstraint("type IN ('owner', 'general_contractor', 'subcontractor', 'architect_engineer', 'facilities')", name='company_type'),
-    sa.CheckConstraint("type IN ('owner', 'general_contractor', 'subcontractor', 'architect_engineer', 'facilities')", name='company_type'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('name')
     )
@@ -85,8 +83,6 @@ def upgrade() -> None:
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('used_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("purpose IN ('password_reset', 'invitation')", name='token_purpose'),
-    sa.CheckConstraint("purpose IN ('password_reset', 'invitation')", name='token_purpose'),
     sa.ForeignKeyConstraint(['user_id'], ['app_user.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('token_hash')
@@ -110,12 +106,6 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("format IN ('pdf', 'csv')", name='export_format'),
-    sa.CheckConstraint("format IN ('pdf', 'csv')", name='export_format'),
-    sa.CheckConstraint("kind IN ('drawing_pdf', 'summary', 'assignee_overdue')", name='export_kind'),
-    sa.CheckConstraint("kind IN ('drawing_pdf', 'summary', 'assignee_overdue')", name='export_kind'),
-    sa.CheckConstraint("status IN ('queued', 'running', 'ready', 'failed')", name='job_status'),
-    sa.CheckConstraint("status IN ('queued', 'running', 'ready', 'failed')", name='job_status'),
     sa.ForeignKeyConstraint(['project_id'], ['project.id'], ),
     sa.ForeignKeyConstraint(['requested_by'], ['app_user.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -211,12 +201,6 @@ def upgrade() -> None:
     sa.Column('version', sa.Integer(), nullable=False),
     sa.Column('is_voided', sa.Boolean(), nullable=False),
     sa.Column('void_reason', sa.String(length=500), nullable=True),
-    sa.CheckConstraint("category IN ('architectural', 'structural', 'mechanical_hvac', 'electrical', 'plumbing', 'fire_protection', 'finishes', 'furniture_equipment', 'site', 'other')", name='item_category'),
-    sa.CheckConstraint("category IN ('architectural', 'structural', 'mechanical_hvac', 'electrical', 'plumbing', 'fire_protection', 'finishes', 'furniture_equipment', 'site', 'other')", name='item_category'),
-    sa.CheckConstraint("priority IN ('low', 'medium', 'high', 'critical')", name='item_priority'),
-    sa.CheckConstraint("priority IN ('low', 'medium', 'high', 'critical')", name='item_priority'),
-    sa.CheckConstraint("status IN ('open', 'in_progress', 'completed')", name='item_status'),
-    sa.CheckConstraint("status IN ('open', 'in_progress', 'completed')", name='item_status'),
     sa.ForeignKeyConstraint(['assigned_to'], ['project_member.id'], ),
     sa.ForeignKeyConstraint(['created_by'], ['project_member.id'], ),
     sa.ForeignKeyConstraint(['pin_id'], ['drawing_pin.id'], ),
@@ -238,8 +222,6 @@ def upgrade() -> None:
     sa.Column('action', sa.Enum('Created', 'Edited', 'Assigned', 'StatusChanged', 'Reopened', 'Commented', 'CommentEdited', 'MediaAdded', 'MediaRemoved', 'MarkupAdded', 'MarkupChanged', 'MarkupRemoved', 'PinMoved', 'Voided', 'ProjectCreated', 'ProjectUpdated', 'ProjectArchived', 'MemberAdded', 'MemberRemoved', 'RoleChanged', 'DrawingUploaded', 'DrawingUpdated', 'DrawingArchived', 'Exported', name='activity_action', native_enum=False, create_constraint=True, length=40), nullable=False),
     sa.Column('timestamp', sa.DateTime(timezone=True), nullable=False),
     sa.Column('details', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=True),
-    sa.CheckConstraint("action IN ('Created', 'Edited', 'Assigned', 'StatusChanged', 'Reopened', 'Commented', 'CommentEdited', 'MediaAdded', 'MediaRemoved', 'MarkupAdded', 'MarkupChanged', 'MarkupRemoved', 'PinMoved', 'Voided', 'ProjectCreated', 'ProjectUpdated', 'ProjectArchived', 'MemberAdded', 'MemberRemoved', 'RoleChanged', 'DrawingUploaded', 'DrawingUpdated', 'DrawingArchived', 'Exported')", name='activity_action'),
-    sa.CheckConstraint("action IN ('Created', 'Edited', 'Assigned', 'StatusChanged', 'Reopened', 'Commented', 'CommentEdited', 'MediaAdded', 'MediaRemoved', 'MarkupAdded', 'MarkupChanged', 'MarkupRemoved', 'PinMoved', 'Voided', 'ProjectCreated', 'ProjectUpdated', 'ProjectArchived', 'MemberAdded', 'MemberRemoved', 'RoleChanged', 'DrawingUploaded', 'DrawingUpdated', 'DrawingArchived', 'Exported')", name='activity_action'),
     sa.ForeignKeyConstraint(['project_id'], ['project.id'], ),
     sa.ForeignKeyConstraint(['project_member_id'], ['project_member.id'], ),
     sa.ForeignKeyConstraint(['punch_item_id'], ['punch_item.id'], ),
@@ -277,8 +259,6 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('removed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("markup_type IN ('freehand', 'line', 'arrow', 'rectangle', 'ellipse', 'cloud', 'text')", name='markup_type'),
-    sa.CheckConstraint("markup_type IN ('freehand', 'line', 'arrow', 'rectangle', 'ellipse', 'cloud', 'text')", name='markup_type'),
     sa.ForeignKeyConstraint(['created_by'], ['project_member.id'], ),
     sa.ForeignKeyConstraint(['drawing_id'], ['drawing.id'], ),
     sa.ForeignKeyConstraint(['punch_item_id'], ['punch_item.id'], ),
@@ -298,8 +278,6 @@ def upgrade() -> None:
     sa.Column('upload_date', sa.DateTime(timezone=True), nullable=False),
     sa.Column('uploaded_by', sa.Uuid(), nullable=False),
     sa.Column('removed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("media_type IN ('image', 'video')", name='media_type'),
-    sa.CheckConstraint("media_type IN ('image', 'video')", name='media_type'),
     sa.ForeignKeyConstraint(['punch_item_id'], ['punch_item.id'], ),
     sa.ForeignKeyConstraint(['uploaded_by'], ['project_member.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -322,8 +300,6 @@ def upgrade() -> None:
     sa.Column('email_state', sa.String(length=10), nullable=False),
     sa.Column('email_subject', sa.String(length=200), nullable=True),
     sa.Column('email_body', sa.Text(), nullable=True),
-    sa.CheckConstraint("type IN ('assigned', 'reassigned', 'status_changed', 'commented', 'mentioned', 'due_soon', 'overdue', 'export_ready')", name='notification_type'),
-    sa.CheckConstraint("type IN ('assigned', 'reassigned', 'status_changed', 'commented', 'mentioned', 'due_soon', 'overdue', 'export_ready')", name='notification_type'),
     sa.ForeignKeyConstraint(['export_job_id'], ['export_job.id'], ),
     sa.ForeignKeyConstraint(['project_id'], ['project.id'], ),
     sa.ForeignKeyConstraint(['punch_item_id'], ['punch_item.id'], ),
@@ -373,6 +349,12 @@ def upgrade() -> None:
             BEFORE UPDATE OR DELETE ON activity_history
             FOR EACH ROW EXECUTE FUNCTION activity_history_append_only();
         """)
+        # Row-level triggers do not fire on TRUNCATE.
+        op.execute("""
+            CREATE TRIGGER activity_history_no_truncate
+            BEFORE TRUNCATE ON activity_history
+            FOR EACH STATEMENT EXECUTE FUNCTION activity_history_append_only();
+        """)
     elif op.get_bind().dialect.name == "sqlite":
         op.execute("""CREATE TRIGGER activity_history_no_update BEFORE UPDATE ON activity_history
                       BEGIN SELECT RAISE(ABORT, 'activity_history is append-only (BR-08)'); END;""")
@@ -382,6 +364,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
+        op.execute("DROP TRIGGER IF EXISTS activity_history_no_truncate ON activity_history")
         op.execute("DROP TRIGGER IF EXISTS activity_history_no_change ON activity_history")
         op.execute("DROP FUNCTION IF EXISTS activity_history_append_only()")
     # ### commands auto generated by Alembic - please adjust! ###
