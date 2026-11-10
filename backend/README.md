@@ -81,7 +81,7 @@ macOS/Linux:
 .venv/bin/ruff format --check app tests alembic/env.py
 
 # The same tests on PostgreSQL (the database must be running):
-TEST_DATABASE_URL=postgresql+psycopg://punchlist:punchlist@localhost:5432/punchlist .venv/bin/python -m pytest
+TEST_DATABASE_URL=postgresql+psycopg://punchlist:punchlist@127.0.0.1:5432/punchlist .venv/bin/python -m pytest
 ```
 
 Windows (PowerShell):
@@ -93,7 +93,7 @@ Windows (PowerShell):
 .venv\Scripts\ruff format --check app tests alembic/env.py
 
 # The same tests on PostgreSQL (the database must be running):
-$env:TEST_DATABASE_URL = "postgresql+psycopg://punchlist:punchlist@localhost:5432/punchlist"
+$env:TEST_DATABASE_URL = "postgresql+psycopg://punchlist:punchlist@127.0.0.1:5432/punchlist"
 .venv\Scripts\python -m pytest
 Remove-Item Env:TEST_DATABASE_URL
 ```
