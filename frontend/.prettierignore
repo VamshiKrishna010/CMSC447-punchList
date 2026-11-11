@@ -1,0 +1,13 @@
+dist
+node_modules
+public/mockServiceWorker.js
+verification
+# Appendix files must stay verbatim.
+src/lib/types.ts
+src/lib/permissions.ts
+src/lib/dates.ts
+src/lib/dates.test.ts
+src/components/PinGlyph.tsx
+src/components/Mark.tsx
+src/features/auth/FloorPlan.tsx
+src/styles/index.css

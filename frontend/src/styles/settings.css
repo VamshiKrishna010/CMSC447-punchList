@@ -1,0 +1,183 @@
+.settings-layout {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+.settings-navigation {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper);
+}
+.settings-panel {
+  min-width: 0;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  padding: 24px;
+  background: var(--color-paper);
+}
+.settings-form {
+  display: grid;
+  gap: 24px;
+  max-width: 680px;
+}
+.settings-notice {
+  padding: 14px 16px;
+  border-radius: 6px;
+  background: var(--color-navigation-wash);
+  color: var(--color-navigation);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.settings-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-navigation-wash);
+  color: var(--color-navigation);
+  font-size: 24px;
+  font-weight: 650;
+}
+.settings-upload {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-field);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.settings-upload:hover {
+  background: var(--color-hover);
+}
+.settings-form:has(.settings-file:focus-visible) .settings-upload {
+  outline: 2px solid var(--color-navigation);
+  outline-offset: 3px;
+}
+.settings-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 44px;
+  padding: 0 4px;
+  border-radius: 6px;
+}
+.settings-switch::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 9px;
+  width: 44px;
+  height: 26px;
+  background: var(--color-graphite);
+  border-radius: 99px;
+}
+.settings-switch[aria-checked='true']::before {
+  background: var(--color-navigation);
+}
+.settings-switch > span {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  border-radius: 50%;
+  background: var(--color-paper);
+  transition: transform 120ms;
+}
+.settings-switch[aria-checked='true'] > span {
+  transform: translateX(18px);
+}
+.settings-theme-option {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.settings-theme-option:has(:checked) {
+  border-color: var(--color-navigation);
+  background: var(--color-navigation-wash);
+}
+.settings-theme-option input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--color-navigation);
+}
+@media (min-width: 1024px) {
+  .settings-layout {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .settings-navigation {
+    grid-template-columns: 1fr;
+  }
+  .settings-panel {
+    padding: 32px;
+  }
+}
+@media (max-width: 420px) {
+  .settings-panel {
+    padding: 20px 16px;
+  }
+  .settings-navigation .sidebar-link {
+    gap: 8px;
+    font-size: 13px;
+    padding: 10px 8px;
+  }
+}
+
+/* Semantic tokens keep the existing components usable in both themes. */
+:root {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #f3f4f6;
+  --color-paper: #20252d;
+  --color-canvas: #15191f;
+  --color-rule: #414956;
+  --color-field: #8993a3;
+  --color-graphite: #b8c0cc;
+  --color-plan: #a4aebb;
+  --color-plan-light: #8993a3;
+  --color-plan-faint: #4c5665;
+  --color-hover: #2b323c;
+  --color-navigation: #9bc1ff;
+  --color-navigation-wash: #263953;
+  --color-gold-wash: #493b18;
+  --color-gold-ink: #ffd46b;
+  --color-open-ink: #ffb0b0;
+  --color-open-wash: #512629;
+  --color-progress-ink: #ffc18e;
+  --color-progress-wash: #49301f;
+  --color-done-ink: #9be0ad;
+  --color-done-wash: #213e2b;
+}
+:root[data-theme='dark'] .bg-gold {
+  color: var(--color-black);
+}
+:root[data-theme='dark'] .bg-ink {
+  background-color: var(--color-black);
+}
+:root[data-theme='dark'] .bg-ink.rounded-full {
+  background-color: var(--color-ink);
+}
+:root[data-theme='dark'] .bg-ink\/40 {
+  background-color: rgb(0 0 0 / 0.6);
+}
+:root[data-theme='dark'] .settings-switch > span {
+  background: var(--color-white);
+}

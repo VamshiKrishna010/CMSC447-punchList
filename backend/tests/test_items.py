@@ -1,0 +1,343 @@
+"""Punch item rules: SRS 4.5, 4.8, 4.9, 4.10, 4.11, 4.13 and BR-01..BR-12."""
+
+import uuid
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
+
+from app.models import ActivityHistory, Notification
+from app.services.dates import today
+
+
+def item_url(item, suffix=""):
+    return f"/api/punch-items/{item['id']}{suffix}"
+
+
+def status(client, item, new, headers, **extra):
+    return client.patch(
+        item_url(item, "/status"), json={"version": item["version"], "status": new, **extra}, headers=headers
+    )
+
+
+def history_actions(client, item, headers):
+    return [entry["action"] for entry in client.get(item_url(item, "/history"), headers=headers).json()]
+
+
+def test_create_item_numbers_sequentially_and_never_reuses(client, world, create_item):
+    p, d, h = world["project"], world["drawing"], world["h"]["admin"]
+    first = create_item(p.id, d["id"], h)
+    second = create_item(p.id, d["id"], h)
+    assert (first["item_number"], second["item_number"]) == (1, 2)
+    assert first["status"] == "open" and first["pin"]["color"] == "#D62828"
+    assert first["priority"] == "medium"  # default (SRS 4.5.2)
+    client.post(item_url(second, "/void"), json={"reason": "Duplicate"}, headers=h)
+    assert create_item(p.id, d["id"], h)["item_number"] == 3  # BR-12
+
+
+@pytest.mark.parametrize(
+    "body, field",
+    [
+        ({"category": "plumbing"}, "title"),
+        ({"title": "   ", "category": "plumbing"}, "title"),
+        ({"title": "No category"}, "category"),
+        ({"title": "x" * 101, "category": "plumbing"}, "title"),
+        ({"title": "Bad category", "category": "vibes"}, "category"),
+    ],
+)
+def test_required_fields(client, world, body, field):
+    body = {**body, "pin": {"drawing_id": world["drawing"]["id"], "x": 0.5, "y": 0.5}}
+    response = client.post(f"/api/projects/{world['project'].id}/punch-items", json=body, headers=world["h"]["admin"])
+    assert response.status_code == 422
+    assert any(field in error["loc"] for error in response.json()["detail"]["errors"])
+
+
+def test_pin_location_is_required_and_bounded(client, world):
+    url = f"/api/projects/{world['project'].id}/punch-items"
+    h = world["h"]["admin"]
+    assert client.post(url, json={"title": "t", "category": "other"}, headers=h).status_code == 422
+    out_of_page = {"title": "t", "category": "other", "pin": {"drawing_id": world["drawing"]["id"], "x": 1.2, "y": 0}}
+    assert client.post(url, json=out_of_page, headers=h).status_code == 422
+    bad_page = {
+        "title": "t",
+        "category": "other",
+        "pin": {"drawing_id": world["drawing"]["id"], "page_number": 2, "x": 0.1, "y": 0.1},
+    }
+    assert client.post(url, json=bad_page, headers=h).status_code == 422
+
+
+def test_due_date_cannot_be_in_the_past(client, world, create_item):
+    url = f"/api/projects/{world['project'].id}/punch-items"
+    yesterday = (today() - timedelta(days=1)).isoformat()
+    body = {
+        "title": "t",
+        "category": "other",
+        "due_date": yesterday,
+        "pin": {"drawing_id": world["drawing"]["id"], "x": 0.1, "y": 0.1},
+    }
+    response = client.post(url, json=body, headers=world["h"]["admin"])
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "due_date_past"
+    item = create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"], due_date=today().isoformat())
+    assert item["due_date"] == today().isoformat()
+
+
+def test_assignee_must_be_project_member(client, world, create_item):
+    response = client.post(
+        f"/api/projects/{world['project'].id}/punch-items",
+        json={
+            "title": "t",
+            "category": "other",
+            "assignee_id": str(world["users"]["other"].id),
+            "pin": {"drawing_id": world["drawing"]["id"], "x": 0.1, "y": 0.1},
+        },
+        headers=world["h"]["admin"],
+    )
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "assignee_not_member"
+
+
+def test_status_workflow_and_completion(client, world, create_item):
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    assert status(client, item, "completed", {**h}, version=item["version"]).status_code == 200  # open -> completed
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    started = status(client, item, "in_progress", h).json()
+    assert started["pin"]["color"] == "#F76707"
+    back = status(client, started, "open", h)  # in progress -> open is not a valid move
+    assert back.status_code == 422 and back.json()["detail"]["code"] == "invalid_transition"
+    done = status(client, started, "completed", h, note="Replaced trap").json()
+    assert done["status"] == "completed" and done["completed_at"] and done["pin"]["color"] == "#1E7B34"
+    comments = client.get(item_url(item, "/comments"), headers=h).json()
+    assert comments[-1]["body"] == "Completion note: Replaced trap"
+
+
+def test_reopen_requires_reason_saved_as_comment(client, world, create_item):
+    h = world["h"]["power"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    done = status(client, item, "completed", h).json()
+    missing = status(client, done, "open", h)
+    assert missing.status_code == 422 and missing.json()["detail"]["code"] == "reason_required"
+    reopened = status(client, done, "open", h, reason="Still leaking").json()
+    assert reopened["status"] == "open" and reopened["completed_at"] is None
+    assert client.get(item_url(item, "/comments"), headers=h).json()[-1]["body"] == "Reopened: Still leaking"
+    assert history_actions(client, item, h)[0] == "Reopened"
+
+
+def test_collaborator_updates_only_items_assigned_to_them(client, world, create_item):
+    admin = world["h"]["admin"]
+    collab_id = str(world["users"]["collab"].id)
+    mine = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=collab_id)
+    other = create_item(world["project"].id, world["drawing"]["id"], admin)
+    assert status(client, mine, "in_progress", world["h"]["collab"]).status_code == 200
+    assert status(client, other, "in_progress", world["h"]["collab"]).status_code == 403
+    done = status(client, {**mine, "version": mine["version"] + 1}, "completed", world["h"]["collab"]).json()
+    assert status(client, done, "open", world["h"]["collab"], reason="x").status_code == 403  # cannot reopen
+
+
+def test_optimistic_locking_rejects_stale_saves(client, world, create_item):
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    first = client.patch(item_url(item), json={"version": item["version"], "title": "First edit"}, headers=h)
+    assert first.status_code == 200 and first.json()["version"] == item["version"] + 1
+    stale = client.patch(item_url(item), json={"version": item["version"], "title": "Second edit"}, headers=h)
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "version_conflict"
+    assert client.get(item_url(item), headers=h).json()["title"] == "First edit"
+
+
+def test_every_change_is_recorded_with_old_and_new_values(client, world, create_item, db):
+    """SRS 4.13.1 / 8.3.1: creation, edit, assignment, status, comment, media, pin move, void."""
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    item = client.patch(
+        item_url(item), json={"version": item["version"], "title": "Renamed", "priority": "high"}, headers=h
+    ).json()
+    item = client.patch(
+        item_url(item), json={"version": item["version"], "assignee_id": str(world["users"]["power"].id)}, headers=h
+    ).json()
+    item = status(client, item, "in_progress", h).json()
+    client.post(item_url(item, "/comments"), json={"body": "On it"}, headers=h)
+    client.patch(f"/api/pins/{item['pin']['id']}", json={"x": 0.9, "y": 0.9}, headers=h)
+    client.post(item_url(item, "/void"), json={"reason": "Duplicate of #1"}, headers=h)
+    entries = client.get(item_url(item, "/history"), headers=h).json()
+    assert [e["action"] for e in entries] == [
+        "Voided",
+        "PinMoved",
+        "Commented",
+        "StatusChanged",
+        "Assigned",
+        "Edited",
+        "Created",
+    ]
+    edited = next(e for e in entries if e["action"] == "Edited")
+    assert edited["details"]["changes"] == {"title": ["Leaking sink trap", "Renamed"], "priority": ["medium", "high"]}
+    assert all(e["actor"]["name"] == "Ada Admin" for e in entries)
+    # Append-only (BR-08): the ORM refuses to change history.
+    entry = db.scalar(select(ActivityHistory).limit(1))
+    entry.action = "Edited"
+    with pytest.raises(RuntimeError, match="append-only"):
+        db.flush()
+    db.rollback()
+
+
+def test_database_refuses_history_changes_even_with_raw_sql(world, create_item, db):
+    create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"])
+    assert db.scalar(select(func.count()).select_from(ActivityHistory)) > 0
+    statements = ["UPDATE activity_history SET action = 'Edited'", "DELETE FROM activity_history"]
+    if db.get_bind().dialect.name == "postgresql":  # SQLite has no TRUNCATE
+        statements.append("TRUNCATE activity_history")
+    for statement in statements:
+        with pytest.raises(DBAPIError, match="append-only"):
+            db.execute(text(statement))
+        db.rollback()
+
+
+def test_void_hides_from_default_views_but_keeps_in_history(client, world, create_item):
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    client.post(item_url(item, "/void"), json={"reason": "Wrong drawing"}, headers=h)
+    listed = client.get(f"/api/projects/{world['project'].id}/punch-items", headers=h).json()
+    assert listed["total"] == 0
+    with_voided = client.get(f"/api/projects/{world['project'].id}/punch-items?include_voided=true", headers=h).json()
+    assert with_voided["items"][0]["is_voided"] is True
+    assert client.get(item_url(item), headers=h).json()["void_reason"] == "Wrong drawing"
+
+
+def test_overdue_flag_counts_and_my_items_order(client, world, create_item, db):
+    from app.models import PunchItem
+
+    h = world["h"]["admin"]
+    collab = str(world["users"]["collab"].id)
+    later = create_item(
+        world["project"].id,
+        world["drawing"]["id"],
+        h,
+        title="Due later",
+        assignee_id=collab,
+        due_date=(today() + timedelta(days=5)).isoformat(),
+    )
+    late = create_item(world["project"].id, world["drawing"]["id"], h, title="Late", assignee_id=collab)
+    record = db.get(PunchItem, uuid.UUID(late["id"]))
+    record.due_date = today() - timedelta(days=2)  # set directly; the API refuses past dates
+    db.commit()
+    assert client.get(item_url(late), headers=h).json()["is_overdue"] is True
+    summary = client.get("/api/projects", headers=h).json()[0]["counts"]
+    assert summary == {"open": 2, "in_progress": 0, "completed": 0, "overdue": 1, "total": 2}
+    mine = client.get("/api/me/punch-items?status=open,in_progress", headers=world["h"]["collab"]).json()
+    assert [i["title"] for i in mine] == ["Late", "Due later"]  # overdue first (SRS 4.11.4)
+    assert later["is_overdue"] is False
+
+
+def test_filters_search_and_sort(client, world, create_item):
+    p, d, h = world["project"], world["drawing"], world["h"]["admin"]
+    create_item(p.id, d["id"], h, title="Cracked tile", category="finishes", priority="low", location="ENG 104")
+    create_item(p.id, d["id"], h, title="Exit sign dark", category="electrical", priority="critical")
+    create_item(
+        p.id,
+        d["id"],
+        h,
+        title="Slow drain",
+        category="plumbing",
+        priority="high",
+        assignee_id=str(world["users"]["collab"].id),
+        description="Hand sink near ENG 104",
+    )
+    base = f"/api/projects/{p.id}/punch-items"
+
+    def titles(query):
+        return [i["title"] for i in client.get(f"{base}?{query}", headers=h).json()["items"]]
+
+    assert titles("category=electrical,plumbing") == ["Exit sign dark", "Slow drain"]
+    assert titles(f"assignee_id={world['users']['collab'].id}") == ["Slow drain"]
+    assert titles("unassigned=true") == ["Cracked tile", "Exit sign dark"]
+    assert titles("q=eng%20104") == ["Cracked tile", "Slow drain"]  # location and description
+    assert titles("q=%232") == ["Exit sign dark"]  # item number
+    assert titles("sort=-priority") == ["Exit sign dark", "Slow drain", "Cracked tile"]
+    assert titles("priority=low&status=open") == ["Cracked tile"]
+    assert client.get(f"{base}?sort=bogus", headers=h).status_code == 422
+
+
+def test_comments_mentions_and_edit_window(client, world, create_item, db):
+    from app.models import Comment, utcnow
+
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h, assignee_id=str(world["users"]["collab"].id))
+    comment = client.post(
+        item_url(item, "/comments"),
+        json={"body": "Please check @Pat", "mention_user_ids": [str(world["users"]["power"].id)]},
+        headers=h,
+    ).json()
+    assert comment["author"]["name"] == "Ada Admin" and comment["is_edited"] is False
+    power_notes = client.get("/api/notifications", headers=world["h"]["power"]).json()["items"]
+    assert power_notes[0]["type"] == "mentioned"
+    collab_types = [n["type"] for n in client.get("/api/notifications", headers=world["h"]["collab"]).json()["items"]]
+    assert collab_types[:2] == ["commented", "assigned"]
+    too_long = client.post(item_url(item, "/comments"), json={"body": "x" * 1001}, headers=h)
+    assert too_long.status_code == 422
+    outsider = client.post(
+        item_url(item, "/comments"),
+        json={"body": "hi", "mention_user_ids": [str(world["users"]["other"].id)]},
+        headers=h,
+    )
+    assert outsider.status_code == 422
+    edited = client.patch(f"/api/comments/{comment['id']}", json={"body": "Please check, Pat"}, headers=h)
+    assert edited.json()["is_edited"] is True
+    assert (
+        client.patch(f"/api/comments/{comment['id']}", json={"body": "x"}, headers=world["h"]["power"]).status_code
+        == 403
+    )
+    record = db.get(Comment, uuid.UUID(comment["id"]))
+    record.created_at = utcnow() - timedelta(minutes=16)
+    db.commit()
+    late = client.patch(f"/api/comments/{comment['id']}", json={"body": "late"}, headers=h)
+    assert late.status_code == 409 and late.json()["detail"]["code"] == "edit_window_closed"
+
+
+def test_notifications_for_assignment_reassignment_and_status(client, world, create_item, db):
+    h = world["h"]["admin"]
+    collab, power = world["users"]["collab"], world["users"]["power"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h, assignee_id=str(collab.id))
+    item = client.patch(
+        item_url(item), json={"version": item["version"], "assignee_id": str(power.id)}, headers=h
+    ).json()
+    assert [
+        n.type.value
+        for n in db.scalars(
+            select(Notification).where(Notification.recipient_id == collab.id).order_by(Notification.created_at)
+        )
+    ] == ["assigned", "reassigned"]
+    status(client, item, "in_progress", world["h"]["power"])
+    admin_notes = client.get("/api/notifications", headers=h).json()
+    assert admin_notes["items"][0]["type"] == "status_changed" and admin_notes["unread_count"] == 1
+    assert "#1" in admin_notes["items"][0]["message"]
+    # The actor is never notified about their own change.
+    assert all(
+        n["type"] != "status_changed"
+        for n in client.get("/api/notifications", headers=world["h"]["power"]).json()["items"]
+    )
+    first = admin_notes["items"][0]["id"]
+    assert client.patch(f"/api/notifications/{first}", json={"is_read": True}, headers=h).status_code == 204
+    assert client.get("/api/notifications", headers=h).json()["unread_count"] == 0
+    client.post("/api/notifications/read-all", headers=world["h"]["collab"])
+    assert client.get("/api/notifications", headers=world["h"]["collab"]).json()["unread_count"] == 0
+
+
+def test_archived_project_is_read_only(client, world, create_item):
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    client.patch(f"/api/projects/{world['project'].id}", json={"is_archived": True}, headers=h)
+    blocked = client.post(item_url(item, "/comments"), json={"body": "x"}, headers=h)
+    assert blocked.status_code == 409 and blocked.json()["detail"]["code"] == "project_archived"
+    assert client.get(item_url(item), headers=h).status_code == 200  # still readable
+    assert (
+        client.patch(f"/api/projects/{world['project'].id}", json={"is_archived": False}, headers=h).status_code == 200
+    )
+
+
+def test_completed_item_must_be_reopened_before_reassigning(client, world, create_item):
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    done = status(client, item, "completed", h).json()
+    response = client.patch(
+        item_url(item), json={"version": done["version"], "assignee_id": str(world["users"]["collab"].id)}, headers=h
+    )
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "item_completed"

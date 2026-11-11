@@ -1,0 +1,136 @@
+// Mirrors SRS v1.0 Section 6.2. String unions, not enums (erasableSyntaxOnly).
+export type ItemStatus = 'open' | 'in_progress' | 'completed';
+export type Priority = 'low' | 'medium' | 'high' | 'critical';
+export type ProjectRole = 'admin' | 'power_collaborator' | 'collaborator';
+export type Category =
+  | 'architectural' | 'structural' | 'mechanical_hvac' | 'electrical' | 'plumbing'
+  | 'fire_protection' | 'finishes' | 'furniture_equipment' | 'site' | 'other';
+export type CompanyType = 'owner' | 'general_contractor' | 'subcontractor' | 'architect_engineer' | 'facilities';
+
+export interface Company { id: string; name: string; type: CompanyType }
+
+export interface CurrentUser {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  company: Company;
+  can_create_projects: boolean; // true when the user is Admin on at least one project (assumption, see README 11)
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  description?: string;
+  location: string | null;
+  is_archived: boolean;
+  my_role: ProjectRole;
+  access?: { can_view_drawings?: boolean; can_read_reports?: boolean };
+  counts: { open: number; in_progress: number; completed: number; overdue: number; total: number };
+  thumbnail_url: string | null;
+  updated_at: string; // ISO timestamp
+}
+
+export interface AssignedItem {
+  id: string;
+  assignee_id?: string | null;
+  project_id: string;
+  project_name: string;
+  item_number: number;
+  title: string;
+  status: ItemStatus;
+  priority: Priority;
+  category: Category;
+  location: string | null;
+  due_date: string | null; // 'YYYY-MM-DD'
+  drawing: { id: string; name: string };
+}
+
+export type NotificationType =
+  | 'assigned' | 'reassigned' | 'status_changed' | 'commented'
+  | 'mentioned' | 'due_soon' | 'overdue' | 'export_ready';
+
+export interface AppNotification {
+  id: string;
+  type: NotificationType;
+  is_read: boolean;
+  created_at: string;
+  message: string; // server-rendered sentence, e.g. "Dana Whitfield assigned you #14 Leaking sink trap"
+  project_id: string | null;
+  punch_item_id: string | null;
+}
+
+export const STATUS_LABEL: Record<ItemStatus, string> = {
+  open: 'Open',
+  in_progress: 'In progress',
+  completed: 'Completed',
+};
+
+export const ROLE_LABEL: Record<ProjectRole, string> = {
+  admin: 'Admin',
+  power_collaborator: 'Power Collaborator',
+  collaborator: 'Collaborator',
+};
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical',
+};
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  architectural: 'Architectural',
+  structural: 'Structural',
+  mechanical_hvac: 'Mechanical/HVAC',
+  electrical: 'Electrical',
+  plumbing: 'Plumbing',
+  fire_protection: 'Fire Protection',
+  finishes: 'Finishes',
+  furniture_equipment: 'Furniture/Equipment',
+  site: 'Site',
+  other: 'Other',
+};
+
+export interface Person {
+  id: string; // user id
+  member_id: string;
+  name: string;
+  company: string;
+  role: ProjectRole;
+}
+
+export interface PunchItem {
+  id: string;
+  project_id: string;
+  item_number: number;
+  title: string;
+  description: string | null;
+  category: Category;
+  location: string | null;
+  status: ItemStatus;
+  priority: Priority;
+  due_date: string | null;
+  is_overdue: boolean;
+  assignee_id: string | null;
+  assignee: Person | null;
+  created_by: Person;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  version: number;
+  is_voided: boolean;
+  void_reason: string | null;
+  drawing: { id: string; name: string };
+  media_count: number;
+  comment_count: number;
+}
+
+export interface ProjectMemberInfo {
+  id: string; // project membership id
+  user_id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  company: Company;
+  role: ProjectRole;
+  is_active: boolean;
+  invitation_pending: boolean;
+}
