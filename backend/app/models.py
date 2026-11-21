@@ -48,7 +48,7 @@ class UTCDateTime(TypeDecorator):
     def process_result_value(self, value, dialect):
         if value is not None and value.tzinfo is None:
             value = value.replace(tzinfo=UTC)
-        return value
+        return value.astimezone(UTC) if value is not None else None
 
 
 JSONType = JSON().with_variant(JSONB(), "postgresql")

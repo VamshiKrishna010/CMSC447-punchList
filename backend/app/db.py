@@ -18,6 +18,8 @@ def make_engine(url: str, **kwargs) -> Engine:
     """Create an engine; SQLite gets foreign keys enforced like PostgreSQL."""
     if url.startswith("sqlite"):
         kwargs.setdefault("connect_args", {"check_same_thread": False})
+    else:
+        kwargs.setdefault("pool_pre_ping", True)  # survive a database restart
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 
