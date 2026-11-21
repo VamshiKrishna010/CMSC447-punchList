@@ -78,8 +78,10 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 
 ### Still to build
 
-- [ ] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, tap-to-place to create items, drag to move pins (SRS 4.4.4, 4.5.1, 4.5.4–4.5.6). The API endpoints exist (`GET /drawings/{id}`, `POST /projects/{id}/punch-items`, `PATCH /pins/{id}`).
-- [ ] Drawing upload UI and project settings page (create/edit/archive project, companies). APIs exist.
+- [x] Drawing upload UI: Upload Drawing modal, Drawings page, and a Drawings button on Project Overview (SRS 4.4.1–4.4.3). PDF only, 100 MB limit, Admins only; verified against PostgreSQL.
+- [x] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, click-to-place pins, link/move/remove pins without deleting the item (SRS 4.4.4, 4.5.1, 4.5.4–4.5.6). Pins move through a Move action and a new click, not by dragging.
+- [x] Project create/edit/archive UI, with optional start and expected end dates.
+- [ ] Companies UI on the project settings page. The API exists.
 - [ ] Member invite / add / remove UI (the Members page only changes roles today). APIs exist.
 - [ ] Photo/video upload UI on items (SRS 4.6), markup tools (4.7), board view (4.11.6), @mention picker, comment editing, void action.
 - [ ] Annotated drawing export button in the viewer (API supports `kind: drawing_pdf`).

@@ -77,7 +77,7 @@ Drawing pin placement uses migration `0002`: existing items may be unpinned, lin
 macOS/Linux:
 
 ```bash
-.venv/bin/python -m pytest              # 121 tests on in-memory SQLite; no Docker needed
+.venv/bin/python -m pytest              # 127 tests on in-memory SQLite; no Docker needed
 .venv/bin/python -m pytest --cov=app    # 85% coverage (SRS 8.10.2 asks for 70%)
 .venv/bin/ruff check app tests alembic
 .venv/bin/ruff format --check app tests alembic/env.py
@@ -89,7 +89,7 @@ TEST_DATABASE_URL=postgresql+psycopg://punchlist:punchlist@127.0.0.1:5432/punchl
 Windows (PowerShell):
 
 ```powershell
-.venv\Scripts\python -m pytest              # 121 tests on in-memory SQLite; no Docker needed
+.venv\Scripts\python -m pytest              # 127 tests on in-memory SQLite; no Docker needed
 .venv\Scripts\python -m pytest --cov=app    # 85% coverage (SRS 8.10.2 asks for 70%)
 .venv\Scripts\ruff check app tests alembic
 .venv\Scripts\ruff format --check app tests alembic/env.py
