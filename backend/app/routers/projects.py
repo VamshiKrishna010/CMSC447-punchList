@@ -78,8 +78,11 @@ def create_project(body: ProjectIn, user: CurrentUser, db: DB):
     if body.start_date and body.end_date and body.end_date < body.start_date:
         raise ApiError(422, "validation", "Expected end date must be on or after the start date.")
     project = Project(
-        name=body.name.strip(), description=body.description, location=body.location,
-        start_date=body.start_date, end_date=body.end_date,
+        name=body.name.strip(),
+        description=body.description,
+        location=body.location,
+        start_date=body.start_date,
+        end_date=body.end_date,
     )
     db.add(project)
     db.flush()
@@ -112,8 +115,11 @@ def update_project(project_id: uuid.UUID, body: ProjectPatch, user: CurrentUser,
     if start_date and end_date and end_date < start_date:
         raise ApiError(422, "validation", "Expected end date must be on or after the start date.")
     before = {
-        "name": project.name, "description": project.description, "location": project.location,
-        "start_date": project.start_date, "end_date": project.end_date,
+        "name": project.name,
+        "description": project.description,
+        "location": project.location,
+        "start_date": project.start_date,
+        "end_date": project.end_date,
     }
     if "company_ids" in data:
         _set_companies(db, project, data.pop("company_ids") or [])

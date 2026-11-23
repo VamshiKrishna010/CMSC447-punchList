@@ -67,15 +67,13 @@ export function projectHandlers({ path, currentUser, error, pause }: Deps) {
       const project = projectsFor(user.id).find((p) => p.id === params.projectId);
       if (!project || project.my_role !== 'admin') return error(403, 'forbidden');
       return HttpResponse.json(
-        (storedProject(project.id)?.activity ?? [])
-          .slice(0, 10)
-          .map((entry) => ({
-            ...entry,
-            punch_item_id: null,
-            item_number: null,
-            actor: null,
-            details: null,
-          })),
+        (storedProject(project.id)?.activity ?? []).slice(0, 10).map((entry) => ({
+          ...entry,
+          punch_item_id: null,
+          item_number: null,
+          actor: null,
+          details: null,
+        })),
       );
     }),
   ];

@@ -89,12 +89,15 @@ describe('Integrated projects', () => {
     await userEvent.clear(name);
     await userEvent.type(name, 'Updated Engineering');
     fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-11-01' } });
-    fireEvent.change(screen.getByLabelText('Expected End Date'), { target: { value: '2026-12-01' } });
+    fireEvent.change(screen.getByLabelText('Expected End Date'), {
+      target: { value: '2026-12-01' },
+    });
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await screen.findByText('Project changes saved.');
     expect((await api<{ name: string }>('/projects/P1')).name).toBe('Updated Engineering');
     expect(await api('/projects/P1')).toMatchObject({
-      start_date: '2026-11-01', end_date: '2026-12-01',
+      start_date: '2026-11-01',
+      end_date: '2026-12-01',
     });
     expect(
       (await api<{ id: string; name: string }[]>('/projects')).find((p) => p.id === 'P1')?.name,
