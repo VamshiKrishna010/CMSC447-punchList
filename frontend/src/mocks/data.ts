@@ -26,6 +26,15 @@ export const users: CurrentUser[] = [
     can_create_projects: false,
   },
 ];
+// Development-only Power Collaborator account; no role selector exists in the UI.
+users.push({
+  id: 'priya',
+  first_name: 'Priya',
+  last_name: 'Shah',
+  email: 'priya.shah@umbc.test',
+  company: { id: 'umbc', name: 'UMBC Facilities', type: 'facilities' },
+  can_create_projects: false,
+});
 const seeds = [
   [
     'P1',
@@ -75,6 +84,7 @@ const seeds = [
 ] as const;
 export function projectsFor(userId: string): ProjectSummary[] {
   const membership: Record<string, Record<string, ProjectRole>> = {
+    priya: { P1: 'power_collaborator', P2: 'power_collaborator' },
     dana: {
       P1: 'admin',
       P2: 'power_collaborator',
@@ -88,15 +98,46 @@ export function projectsFor(userId: string): ProjectSummary[] {
     ([id, name, location, is_archived, open, in_progress, completed, overdue, box], index) => {
       const my_role = membership[userId]?.[id];
       if (!my_role) return [];
+      const own = assignedFor(userId).filter((item) => item.project_id === id);
+      const visibleCounts =
+        my_role === 'collaborator'
+          ? {
+              open: own.filter((item) => item.status === 'open').length,
+              in_progress: own.filter((item) => item.status === 'in_progress').length,
+              completed: own.filter((item) => item.status === 'completed').length,
+              overdue: own.filter(
+                (item) =>
+                  item.due_date &&
+                  item.due_date < toISODate(new Date()) &&
+                  item.status !== 'completed',
+              ).length,
+              total: own.length,
+            }
+          : { open, in_progress, completed, overdue, total: open + in_progress + completed };
       return [
         {
           id,
           name,
+          description: [
+            'Lab upgrades and trade coordination on the first floor.',
+            'Finish repairs and improvements to student study spaces.',
+            'Final inspections and remaining elevator lobby work.',
+            'Classroom audiovisual installation and finishing work.',
+            'Completed locker room improvements and closeout.',
+          ][index],
           location,
           is_archived,
           my_role,
-          counts: { open, in_progress, completed, overdue, total: open + in_progress + completed },
-          thumbnail_url: box ? planThumbnail(box) : null,
+          access: {
+            can_view_drawings: my_role !== 'collaborator' || (userId === 'marcus' && id === 'P1'),
+            can_read_reports:
+              my_role === 'admin' || (my_role === 'power_collaborator' && id === 'P2'),
+          },
+          counts: visibleCounts,
+          thumbnail_url:
+            box && (my_role !== 'collaborator' || (userId === 'marcus' && id === 'P1'))
+              ? planThumbnail(box)
+              : null,
           updated_at: new Date(Date.now() - index * 86_400_000).toISOString(),
         },
       ];
@@ -120,6 +161,7 @@ export function assignedFor(userId: string): AssignedItem[] {
     offset: number | null,
   ): AssignedItem => ({
     id: `i${number}`,
+    assignee_id: userId,
     project_id,
     project_name: seeds.find((p) => p[0] === project_id)![1],
     item_number: number,
@@ -250,7 +292,7 @@ export function notificationsFor(userId: string): AppNotification[] {
       false,
       'Marcus Lee marked #30 Exposed wire nut at lobby ceiling Completed.',
       300,
-      'P3',
+      'P1',
       'i30',
     ),
     notification(

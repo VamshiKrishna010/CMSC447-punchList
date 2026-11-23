@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { AssignedItem } from '../../lib/types';
-import { STATUS_LABEL } from '../../lib/types';
+import { STATUS_LABEL, PRIORITY_LABEL } from '../../lib/types';
 import { daysOverdue, dueLabel, isOverdue } from '../../lib/dates';
 import { PinHead } from '../../components/PinGlyph';
 import { StatusChip } from '../../components/StatusChip';
@@ -20,6 +20,7 @@ export function AssignedRow({ item }: { item: AssignedItem }) {
         <p className="t-strong line-clamp-2">{item.title}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <StatusChip status={item.status} />
+          <span className="t-meta text-graphite">{PRIORITY_LABEL[item.priority]} priority</span>
           {overdue && item.due_date ? (
             <OverdueTag days={daysOverdue(item.due_date)} />
           ) : (

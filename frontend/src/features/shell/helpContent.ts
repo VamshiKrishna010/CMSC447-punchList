@@ -35,8 +35,13 @@ export const helpContent: Record<string, { name: string; paragraphs: string[] }>
     name: 'punch item',
     paragraphs: ['Item details, photos, comments, and history will appear here.'],
   },
-  'Manage account': {
-    name: 'manage account',
-    paragraphs: ['Name and password settings will appear here.'],
+  Settings: {
+    name: 'settings',
+    paragraphs: [
+      'My Profile previews account details and a local profile photo. Profile updates are not saved until server support is available. Email is read-only.',
+      'Security validates password requirements. Use the password reset link to reset your password, or Log Out to end this browser session.',
+      'Notification switches are temporary previews and do not affect delivery yet.',
+      'Appearance applies immediately across PunchList and is remembered on this device. System Default follows your device theme.',
+    ],
   },
 };

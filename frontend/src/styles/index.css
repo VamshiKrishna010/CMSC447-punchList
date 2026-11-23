@@ -22,6 +22,8 @@
   --color-plan-light: #b5b6b9; /* Floor plan windows, stairs, door swings. */
   --color-plan-faint: #d5d6d8; /* Floor plan grid lines. */
   --color-hover: #fafafa;      /* Row hover. */
+  --color-navigation: #175cd3;
+  --color-navigation-wash: #eff6ff;
 
   /* Status. Reserved for item status only (SRS 7.1.4). */
   --color-open: #d62828;       /* Pin fill, white number (5.0:1). */

@@ -31,10 +31,8 @@ async function login(page, email = 'dana.whitfield@umbc.test') {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill('Retrievers2026');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page
-    .getByRole('heading', { level: 1, name: /items need you|Nothing is assigned/ })
-    .waitFor();
-  await page.getByRole('heading', { name: /^Projects / }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Dashboard' }).waitFor();
+  await page.getByRole('heading', { name: /^Recent Projects / }).waitFor();
   await page
     .getByRole('link', { name: /Your role/ })
     .first()
@@ -142,15 +140,15 @@ try {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  await page.getByRole('heading', { level: 1, name: 'My items' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'My Assignments' }).waitFor();
   report.interactions.push('Keyboard sign-in preserves next=/my-items');
   await page.goto(`${base}/`);
-  await page.getByRole('heading', { name: '5 items need you. 2 are overdue.' }).waitFor();
+  await page.getByText('5 items need you. 2 are overdue.', { exact: true }).waitFor();
 
   // Reach the bell from the beginning of the document using only Tab.
   await page.keyboard.press('Control+Home');
   await page.evaluate(() => document.activeElement?.blur());
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 20; i++) {
     await page.keyboard.press('Tab');
     if ((await page.locator(':focus').getAttribute('aria-label'))?.startsWith('Notifications'))
       break;
@@ -201,7 +199,7 @@ try {
   await page.getByLabel('New password', { exact: true }).fill('Newpassword2026');
   await page.getByLabel('Confirm new password', { exact: true }).fill('Newpassword2026');
   await page.getByRole('button', { name: 'Set password and sign in' }).click();
-  await page.getByRole('heading', { name: '3 items need you. 1 is overdue.' }).waitFor();
+  await page.getByText('3 items need you. 1 is overdue.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Account menu for Marcus Lee' }).waitFor();
   report.interactions.push('Valid invitation signs in Marcus');
   await context.close();
@@ -240,9 +238,7 @@ try {
   await auditPage.locator('input[type=email]').fill('dana.whitfield@umbc.test');
   await auditPage.locator('input[autocomplete=current-password]').fill('Retrievers2026');
   await auditPage.locator('button[type=submit]').click();
-  await auditPage.waitForFunction(
-    () => document.querySelector('h1')?.textContent === '5 items need you. 2 are overdue.',
-  );
+  await auditPage.waitForFunction(() => document.querySelector('h1')?.textContent === 'Dashboard');
   await auditPage.waitForSelector('a[href="/projects/P1"]');
   await auditPage.waitForSelector('[role="slider"][aria-label="Inspect work history"]');
   await flow.snapshot({ name: 'Dashboard' });

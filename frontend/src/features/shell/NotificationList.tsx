@@ -25,6 +25,7 @@ const icons = {
 };
 export function NotificationList({ onNavigate }: { onNavigate: () => void }) {
   const query = useNotifications();
+  const items = query.data?.items ?? [];
   const read = useReadNotification();
   const readAll = useReadAll();
   const navigate = useNavigate();
@@ -54,13 +55,13 @@ export function NotificationList({ onNavigate }: { onNavigate: () => void }) {
           message="Couldn't load notifications. Check your connection and try again."
           refetch={query.refetch}
         />
-      ) : !query.data.items.length ? (
+      ) : !items.length ? (
         <p className="t-meta p-4 text-graphite">
           You're all caught up. Updates about items you created or are assigned to show up here.
         </p>
       ) : (
         <ul>
-          {query.data.items.map((item) => {
+          {items.map((item) => {
             const Icon = icons[item.type];
             return (
               <li key={item.id} className="border-b border-rule last:border-0">

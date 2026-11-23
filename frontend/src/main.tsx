@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/archivo/wdth.css';
 import './styles/index.css';
 import './styles/overlays.css';
+import './styles/workspace.css';
+import './styles/settings.css';
 import { App } from './app/App';
 
 async function enableMocking() {
