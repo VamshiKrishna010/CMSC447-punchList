@@ -53,10 +53,22 @@ def test_required_fields(client, world, body, field):
     assert any(field in error["loc"] for error in response.json()["detail"]["errors"])
 
 
-def test_optional_pin_location_is_bounded(client, world):
+@pytest.mark.parametrize("pin", [{}, {"pin": None}])
+def test_create_without_a_pin_is_rejected(client, world, pin):
+    """BR-01 / BR-02: every item is created with its one pin."""
+    url = f"/api/projects/{world['project'].id}/punch-items"
+    response = client.post(url, json={"title": "t", "category": "other", **pin}, headers=world["h"]["admin"])
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "validation"
+    assert any(error["loc"] == ["body", "pin"] for error in detail["errors"])
+    listed = client.get(url, headers=world["h"]["admin"]).json()
+    assert listed["total"] == 0
+
+
+def test_pin_location_is_bounded(client, world):
     url = f"/api/projects/{world['project'].id}/punch-items"
     h = world["h"]["admin"]
-    assert client.post(url, json={"title": "t", "category": "other"}, headers=h).status_code == 201
     out_of_page = {"title": "t", "category": "other", "pin": {"drawing_id": world["drawing"]["id"], "x": 1.2, "y": 0}}
     assert client.post(url, json=out_of_page, headers=h).status_code == 422
     bad_page = {

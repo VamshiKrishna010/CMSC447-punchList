@@ -128,66 +128,19 @@ export function drawingHandlers({ path, currentUser, error, pause }: Deps) {
   };
 
   return [
-    http.post(path('/drawings/:drawingId/pins'), async ({ request, params }) => {
-      const fail = await pause('pin-save');
-      if (fail) return fail;
-      await restore();
-      const drawing = drawings.get(String(params.drawingId));
-      if (!drawing) return error(404, 'not_found');
-      const { permissions } = context(request, drawing.project_id);
-      if (!permissions.canPlacePins) return error(403, 'forbidden');
-      if (drawing.is_archived) return error(409, 'drawing_archived');
-      const parsed = z
-        .object({
-          punch_item_id: z.string(),
-          page_number: z.number().int().min(1).max(drawing.page_count),
-          x: z.number().min(0).max(1),
-          y: z.number().min(0).max(1),
-        })
-        .safeParse(await request.json());
-      if (!parsed.success) return error(422, 'validation');
-      const item = getMockItems().find(
-        (i) =>
-          i.id === parsed.data.punch_item_id && i.project_id === drawing.project_id && !i.is_voided,
-      );
-      if (!item) return error(422, 'pin_item_project');
-      if (item.pin) {
-        if (
-          item.pin.drawing_id === drawing.id &&
-          item.pin.page_number === parsed.data.page_number &&
-          Math.abs(item.pin.x - parsed.data.x) < 0.000001 &&
-          Math.abs(item.pin.y - parsed.data.y) < 0.000001
-        )
-          return HttpResponse.json(pinsFor(drawing.id).find((p) => p.punch_item_id === item.id));
-        return error(409, 'pin_exists');
-      }
-      persistMockItemPin(
-        item,
-        {
-          id: crypto.randomUUID(),
-          drawing_id: drawing.id,
-          page_number: parsed.data.page_number,
-          x: parsed.data.x,
-          y: parsed.data.y,
-        },
-        { id: drawing.id, name: drawing.name },
-      );
-      return HttpResponse.json(
-        pinsFor(drawing.id).find((p) => p.punch_item_id === item.id),
-        { status: 201 },
-      );
-    }),
+    // BR-01: every item keeps exactly one pin, so pins can be moved but never removed.
     http.delete(path('/pins/:pinId'), async ({ request, params }) => {
       const fail = await pause('pin-remove');
       if (fail) return fail;
       const item = getMockItems().find((i) => i.pin?.id === params.pinId);
       if (!item) return error(404, 'not_found');
-      const { permissions } = context(request, item.project_id);
-      if (!permissions.canRemovePins) return error(403, 'forbidden');
-      const drawing = drawings.get(item.pin!.drawing_id);
-      if (drawing?.is_archived || item.is_voided) return error(409, 'drawing_archived');
-      persistMockItemPin(item, null, null);
-      return new HttpResponse(null, { status: 204 });
+      const { user, role } = context(request, item.project_id);
+      if (!user) return error(401, 'unauthorized');
+      if (!role || (role === 'collaborator' && item.assignee_id !== user.id))
+        return error(404, 'not_found');
+      return error(409, 'pin_required', {
+        message: 'Every punch item keeps exactly one pin. Move the pin instead.',
+      });
     }),
     http.get(path('/drawings/:drawingId'), async ({ request, params }) => {
       const fail = await pause('drawing');

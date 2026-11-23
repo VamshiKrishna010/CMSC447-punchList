@@ -9,8 +9,6 @@ export function DrawingToolbar({
   page,
   pageCount,
   setPage,
-  placing,
-  setPlacing,
   adding,
   setAdding,
   canPlace,
@@ -23,8 +21,6 @@ export function DrawingToolbar({
   page: number;
   pageCount: number;
   setPage: (value: number) => void;
-  placing: boolean;
-  setPlacing: (value: boolean) => void;
   adding: boolean;
   setAdding: (value: boolean) => void;
   canPlace: boolean;
@@ -101,11 +97,6 @@ export function DrawingToolbar({
         {canPlace && (
           <Button variant="primary" aria-pressed={adding} onClick={() => setAdding(!adding)}>
             + Add Item
-          </Button>
-        )}
-        {canPlace && (
-          <Button variant="secondary" aria-pressed={placing} onClick={() => setPlacing(!placing)}>
-            {placing ? 'Cancel Placement' : 'Place Pin'}
           </Button>
         )}
       </div>

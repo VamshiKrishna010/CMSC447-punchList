@@ -72,12 +72,17 @@ docker compose down -v   # remove the container and DELETE all data; then repeat
 
 ## Checks
 
-Drawing pin placement uses migration `0002`: existing items may be unpinned, linked through `POST /drawings/{id}/pins`, moved through the existing PATCH route, and unlinked through `DELETE /pins/{id}` without deleting work or history. Apply `.venv/bin/alembic upgrade head` (Windows: `.venv\Scripts\alembic upgrade head`) before starting an existing installation; do not reset its database. One active pin per item remains the supported model. See `frontend/src/features/drawings/README.md` for contracts and verification.
+Every punch item has exactly one pin (SRS BR-01, 6.2.9). Items are created with their pin in one `POST /projects/{id}/punch-items` (a request without `pin` returns 422 `validation`), pins move through `PATCH /pins/{id}`, and `DELETE /pins/{id}` returns 409 `pin_required`. The old link route `POST /drawings/{id}/pins` is gone. Migration `0004` makes `punch_item.pin_id` NOT NULL. See `frontend/src/features/drawings/README.md` for contracts and verification.
+
+**Action for existing local databases (migration 0004).** Run `.venv/bin/alembic upgrade head` (Windows: `.venv\Scripts\alembic upgrade head`). If any item has no pin (created on the old Punch Items page, or after the old Remove Pin), the upgrade stops, changes nothing, and lists them, for example `ENG first floor lab renovation #31, #32`. Then either:
+
+- **Demo data:** run `python -m app.seed --reset`. It now drops every table directly instead of running the downgrades, so it works even on a database with unpinned items.
+- **Data you want to keep:** before pulling this change, open each listed item's drawing on your current build, use Place Pin to give it a location, then pull and upgrade. After this change there is no way to add a pin to an existing item.
 
 macOS/Linux:
 
 ```bash
-.venv/bin/python -m pytest              # 127 tests on in-memory SQLite; no Docker needed
+.venv/bin/python -m pytest              # 134 tests on in-memory SQLite; no Docker needed
 .venv/bin/python -m pytest --cov=app    # 85% coverage (SRS 8.10.2 asks for 70%)
 .venv/bin/ruff check app tests alembic
 .venv/bin/ruff format --check app tests alembic/env.py
@@ -89,7 +94,7 @@ TEST_DATABASE_URL=postgresql+psycopg://punchlist:punchlist@127.0.0.1:5432/punchl
 Windows (PowerShell):
 
 ```powershell
-.venv\Scripts\python -m pytest              # 127 tests on in-memory SQLite; no Docker needed
+.venv\Scripts\python -m pytest              # 134 tests on in-memory SQLite; no Docker needed
 .venv\Scripts\python -m pytest --cov=app    # 85% coverage (SRS 8.10.2 asks for 70%)
 .venv\Scripts\ruff check app tests alembic
 .venv\Scripts\ruff format --check app tests alembic/env.py
