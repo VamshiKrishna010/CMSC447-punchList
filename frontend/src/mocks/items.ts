@@ -21,7 +21,21 @@ type HistoryEntry = {
   details: Record<string, unknown> | null;
 };
 
+type MediaRecord = {
+  id: string;
+  media_type: 'image' | 'video';
+  content_type: string;
+  file_size_bytes: number;
+  original_name: string | null;
+  url: string;
+  upload_date: string;
+  uploaded_by: Person;
+};
 let items = new Map<string, PunchItem>();
+// Demo-only media state, mirroring routers/items.py: upload-url -> PUT -> confirm.
+let media = new Map<string, MediaRecord[]>();
+let pendingMedia = new Map<string, { itemId: string; contentType: string; limit: number }>();
+let storedMedia = new Map<string, { bytes: Uint8Array; contentType: string }>();
 let comments = new Map<string, Comment[]>();
 let history = new Map<string, HistoryEntry[]>();
 let exports: Record<string, unknown>[] = [];
@@ -43,6 +57,9 @@ function person(userId: string, projectId: string): Person {
 
 function seed() {
   items = new Map();
+  media = new Map();
+  pendingMedia = new Map();
+  storedMedia = new Map();
   comments = new Map();
   history = new Map();
   exports = [];
@@ -136,6 +153,35 @@ let drawingLookup: (id: string) => MockDrawing | undefined = () => undefined;
 export function setMockDrawingLookup(lookup: typeof drawingLookup) {
   drawingLookup = lookup;
 }
+
+const MB = 1024 * 1024;
+const MEDIA_TYPES: Record<string, { type: 'image' | 'video'; extension: string; limit: number }> = {
+  'image/jpeg': { type: 'image', extension: '.jpg', limit: 25 * MB },
+  'image/png': { type: 'image', extension: '.png', limit: 25 * MB },
+  'image/heic': { type: 'image', extension: '.heic', limit: 25 * MB },
+  'image/heif': { type: 'image', extension: '.heic', limit: 25 * MB },
+  'video/mp4': { type: 'video', extension: '.mp4', limit: 200 * MB },
+  'video/quicktime': { type: 'video', extension: '.mov', limit: 200 * MB },
+};
+const CANONICAL: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.heic': 'image/heic',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+};
+// Same signature checks as MAGIC in routers/items.py.
+const MAGIC: Record<string, (bytes: Uint8Array) => boolean> = {
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': (b) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v),
+  'image/heic': (b) => String.fromCharCode(...b.slice(4, 8)) === 'ftyp',
+  'video/mp4': (b) => String.fromCharCode(...b.slice(4, 8)) === 'ftyp',
+  'video/quicktime': (b) =>
+    ['ftyp', 'moov', 'wide', 'mdat', 'free'].includes(String.fromCharCode(...b.slice(4, 8))),
+};
+const MAX_PHOTOS = 10;
+const photoCount = (itemId: string) =>
+  (media.get(itemId) ?? []).filter((entry) => entry.media_type === 'image').length;
 
 const FORWARD: [ItemStatus, ItemStatus][] = [
   ['open', 'in_progress'],
@@ -305,7 +351,9 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       await pause();
       const { item, user, role } = itemContext(request, String(params.itemId));
       if (!user && item) return error(401, 'unauthorized');
-      return item && role ? HttpResponse.json(item) : error(404, 'not_found');
+      return item && role
+        ? HttpResponse.json({ ...item, media: media.get(item.id) ?? [] })
+        : error(404, 'not_found');
     }),
     http.patch(path('/punch-items/:itemId/status'), async ({ request, params }) => {
       await pause();
@@ -403,6 +451,138 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       await pause();
       const { item, role } = itemContext(request, String(params.itemId));
       return item && role ? HttpResponse.json(history.get(item.id) ?? []) : error(404, 'not_found');
+    }),
+    // SRS 4.6.4: validate type, size, and the photo limit before issuing a 15-minute URL.
+    http.post(path('/punch-items/:itemId/media/upload-url'), async ({ request, params }) => {
+      const fail = await pause('media-upload-url');
+      if (fail) return fail;
+      const { item, user, role } = itemContext(request, String(params.itemId));
+      if (!item || !user || !role) return error(404, 'not_found');
+      if (projectsFor(user.id).find((p) => p.id === item.project_id)?.is_archived)
+        return error(403, 'project_archived');
+      const body = (await request.json()) as {
+        file_name: string;
+        content_type: string;
+        size_bytes: number;
+      };
+      const spec = MEDIA_TYPES[body.content_type?.toLowerCase()];
+      if (!spec)
+        return error(422, 'file_type', {
+          message: 'Photos must be JPEG, PNG, or HEIC. Videos must be MP4 or MOV.',
+        });
+      if (body.size_bytes > spec.limit)
+        return error(422, 'file_too_large', {
+          message:
+            spec.type === 'image'
+              ? 'Photos must be 25 MB or smaller.'
+              : 'Videos must be 200 MB or smaller.',
+        });
+      if (spec.type === 'image' && photoCount(item.id) >= MAX_PHOTOS)
+        return error(409, 'photo_limit', { message: 'Maximum of 10 photos per item.' });
+      const key = `media/${item.project_id}/${item.id}/${++sequence}${spec.extension}`;
+      const contentType = CANONICAL[spec.extension];
+      pendingMedia.set(key, { itemId: item.id, contentType, limit: spec.limit });
+      return HttpResponse.json({
+        upload_url: path(`/mock-media-storage/${encodeURIComponent(key)}`),
+        method: 'PUT',
+        headers: { 'Content-Type': contentType },
+        key,
+        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      });
+    }),
+    http.put(path('/mock-media-storage/:key'), async ({ request, params }) => {
+      const fail = await pause('media-put');
+      if (fail) return fail;
+      const key = decodeURIComponent(String(params.key));
+      const pending = pendingMedia.get(key);
+      if (!pending) return error(403, 'url_invalid');
+      if (request.headers.get('Content-Type') !== pending.contentType)
+        return error(415, 'content_type_mismatch');
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      if (bytes.byteLength > pending.limit) return error(413, 'file_too_large');
+      if (!bytes.byteLength) return error(422, 'empty_file');
+      storedMedia.set(key, { bytes, contentType: pending.contentType });
+      return new HttpResponse(null, { status: 204 });
+    }),
+    // SRS 4.6.4, 8.2.3: the media record exists only after the upload is confirmed.
+    http.post(path('/punch-items/:itemId/media'), async ({ request, params }) => {
+      const fail = await pause('media-confirm');
+      if (fail) return fail;
+      const { item, user, role } = itemContext(request, String(params.itemId));
+      if (!item || !user || !role) return error(404, 'not_found');
+      const body = (await request.json()) as { key: string; file_name?: string | null };
+      const pending = pendingMedia.get(body.key);
+      if (!pending || pending.itemId !== item.id)
+        return error(422, 'upload_invalid', {
+          message: 'This upload does not belong to the item.',
+        });
+      const stored = storedMedia.get(body.key);
+      if (!stored) return error(409, 'upload_missing', { message: 'Upload failed, retry?' });
+      if (!MAGIC[stored.contentType](stored.bytes.slice(0, 16))) {
+        storedMedia.delete(body.key);
+        return error(422, 'file_type', {
+          message: "The uploaded file doesn't match its type or is too large.",
+        });
+      }
+      const type = MEDIA_TYPES[stored.contentType].type;
+      if (type === 'image' && photoCount(item.id) >= MAX_PHOTOS)
+        return error(409, 'photo_limit', { message: 'Maximum of 10 photos per item.' });
+      const id = crypto.randomUUID();
+      const record: MediaRecord = {
+        id,
+        media_type: type,
+        content_type: stored.contentType,
+        file_size_bytes: stored.bytes.byteLength,
+        original_name: body.file_name ?? null,
+        url: path(`/mock-media-files/${id}`),
+        upload_date: new Date().toISOString(),
+        uploaded_by: person(user.id, item.project_id),
+      };
+      storedMedia.set(id, stored);
+      storedMedia.delete(body.key);
+      pendingMedia.delete(body.key);
+      media.set(item.id, [...(media.get(item.id) ?? []), record]);
+      item.media_count += 1;
+      item.updated_at = new Date().toISOString();
+      log(item, 'MediaAdded', record.uploaded_by, {
+        media_id: id,
+        media_type: type,
+        name: record.original_name,
+      });
+      return HttpResponse.json(record, { status: 201 });
+    }),
+    http.get(path('/mock-media-files/:mediaId'), ({ params }) => {
+      const stored = storedMedia.get(String(params.mediaId));
+      if (!stored) return error(404, 'not_found');
+      return new HttpResponse(new Uint8Array(stored.bytes) as Uint8Array<ArrayBuffer>, {
+        headers: { 'Content-Type': stored.contentType },
+      });
+    }),
+    // SRS 4.6.5: the uploader or an Admin removes media; the removal is logged.
+    http.delete(path('/media/:mediaId'), async ({ request, params }) => {
+      const fail = await pause('media-remove');
+      if (fail) return fail;
+      const itemId = [...media.entries()].find(([, list]) =>
+        list.some((entry) => entry.id === params.mediaId),
+      )?.[0];
+      if (!itemId) return error(404, 'not_found');
+      const { item, user, role } = itemContext(request, itemId);
+      if (!item || !user || !role) return error(404, 'not_found');
+      if (projectsFor(user.id).find((p) => p.id === item.project_id)?.is_archived)
+        return error(403, 'project_archived');
+      const record = media.get(itemId)!.find((entry) => entry.id === params.mediaId)!;
+      if (record.uploaded_by.id !== user.id && role !== 'admin') return error(403, 'forbidden');
+      media.set(
+        itemId,
+        media.get(itemId)!.filter((entry) => entry.id !== record.id),
+      );
+      storedMedia.delete(record.id);
+      item.media_count -= 1;
+      log(item, 'MediaRemoved', person(user.id, item.project_id), {
+        media_id: record.id,
+        name: record.original_name,
+      });
+      return new HttpResponse(null, { status: 204 });
     }),
     http.get(path('/projects/:projectId/members'), async ({ request, params }) => {
       await pause();
