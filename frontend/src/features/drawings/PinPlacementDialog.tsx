@@ -4,12 +4,12 @@ import { Button } from '../../components/Button';
 import { FormAlert } from '../../components/FormAlert';
 import type { PunchItem, ProjectSummary } from '../../lib/types';
 import type { DrawingDetail } from './viewerApi';
-import { useMovePin, useLinkPin } from './viewerApi';
-import { ApiError } from '../../lib/apiClient';
+import { useMovePin } from './viewerApi';
 import { PIN_STATUSES } from './viewerModel';
 import type { Point } from './viewerModel';
 import { useProjectAccess } from '../projects/useProjectAccess';
 
+// SRS 4.5.6: confirm a new location for an item's one pin (BR-01). Pins are never linked or removed.
 export function PinPlacementDialog({
   project,
   drawing,
@@ -26,41 +26,30 @@ export function PinPlacementDialog({
   items: PunchItem[];
   initialPoint: Point;
   page: number;
-  movingItem?: string;
+  movingItem: string;
   onPoint: (point: Point) => void;
   onCancel: () => void;
   onSaved: (pinId: string) => void;
 }) {
-  const [itemId, setItemId] = useState(movingItem ?? '');
   const [point, setPoint] = useState(initialPoint);
   const [coordinates, setCoordinates] = useState({
     x: (initialPoint.x * 100).toFixed(2),
     y: (initialPoint.y * 100).toFixed(2),
   });
   const [message, setMessage] = useState('');
-  const [search, setSearch] = useState('');
   const submitting = useRef(false);
   const save = useMovePin(project.id);
-  const link = useLinkPin(project.id, drawing.id);
-  const pending = save.isPending || link.isPending;
   const access = useProjectAccess(project.id);
-  const selected = items.find((item) => item.id === itemId);
+  const selected = items.find((item) => item.id === movingItem);
   const existing = drawing.pins.find(
-    (pin) => pin.punch_item_id === itemId && pin.drawing_id === drawing.id,
+    (pin) => pin.punch_item_id === movingItem && pin.drawing_id === drawing.id,
   );
   const supported =
     !!selected &&
+    !!existing &&
     selected.project_id === project.id &&
-    (existing
-      ? selected.drawing?.id === drawing.id && access.permissions.canRepositionPins
-      : !selected.pin && !selected.drawing && access.permissions.canPlacePins) &&
+    access.permissions.canRepositionPins &&
     !drawing.is_archived;
-  const eligible = items.filter((item) => item.project_id === project.id && !item.is_voided);
-  const filtered = eligible.filter(
-    (item) =>
-      `${item.item_number} ${item.id} ${item.title}`.toLowerCase().includes(search.toLowerCase()) ||
-      item.id === itemId,
-  );
   const coordinatesValid = Object.values(coordinates).every(
     (value) =>
       value.trim() !== '' &&
@@ -90,85 +79,36 @@ export function PinPlacementDialog({
           aria-describedby="pin-placement-description"
           className="pin-placement-dialog"
         >
-          <Dialog.Title className="t-h2">
-            {movingItem ? 'Move Pin' : 'Link Pin to Punch Item'}
-          </Dialog.Title>
+          <Dialog.Title className="t-h2">Move Pin</Dialog.Title>
           <Dialog.Description id="pin-placement-description" className="t-meta mt-3 text-graphite">
-            Select an existing punch item in {project.name}. No new punch item will be created.{' '}
-            {drawing.name} · Page {page}.
+            Confirm the new location for this item's pin. {drawing.name} · Page {page}.
           </Dialog.Description>
           <form
             className="mt-5 grid gap-4"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (!supported || !selected || !coordinatesValid || submitting.current) return;
+              if (!supported || !existing || !coordinatesValid || submitting.current) return;
               submitting.current = true;
               setMessage('');
               try {
-                const pin = existing
-                  ? await save.mutateAsync({ pinId: existing.id, point, page })
-                  : await link.mutateAsync({
-                      punch_item_id: selected.id,
-                      page_number: page,
-                      ...point,
-                    });
+                const pin = await save.mutateAsync({ pinId: existing.id, point, page });
                 onSaved(pin.id);
-              } catch (error) {
+              } catch {
                 setMessage(
-                  error instanceof ApiError && error.code === 'pin_exists'
-                    ? 'This item already has a pin. Remove its existing location before linking it here.'
-                    : 'The pin could not be saved. Your temporary location is preserved. Check your access and connection, then try again.',
+                  'The pin could not be moved. Your new location is preserved. Check your access and connection, then try again.',
                 );
               } finally {
                 submitting.current = false;
               }
             }}
           >
-            {!movingItem && (
-              <label className="grid gap-2 text-sm">
-                Search punch items
-                <input
-                  className="min-h-11 rounded-control border border-field bg-paper px-3"
-                  value={search}
-                  disabled={pending}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by ID, number, or title"
-                />
-              </label>
-            )}
-            <label className="grid gap-2 text-sm font-semibold">
-              Punch item
-              <select
-                aria-label="Punch item"
-                required
-                className="min-h-11 rounded-control border border-field bg-paper px-3"
-                value={itemId}
-                disabled={pending || !!movingItem}
-                onChange={(event) => {
-                  setItemId(event.target.value);
-                  setMessage('');
-                }}
-              >
-                <option value="">Select a punch item</option>
-                {filtered.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    #{item.item_number} {item.title}
-                    {item.drawing && item.drawing.id !== drawing.id
-                      ? ' (pinned on another drawing)'
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
             {selected && (
               <dl className="grid gap-2 text-sm">
                 <div>
-                  <dt>Punch Item ID</dt>
-                  <dd>{selected.id}</dd>
-                </div>
-                <div>
-                  <dt>Title</dt>
-                  <dd>{selected.title}</dd>
+                  <dt>Punch item</dt>
+                  <dd>
+                    #{selected.item_number} {selected.title}
+                  </dd>
                 </div>
                 <div>
                   <dt>Status</dt>
@@ -194,43 +134,30 @@ export function PinPlacementDialog({
                     step="0.01"
                     required
                     className="min-h-11 w-full rounded-control border border-field bg-paper px-3"
-                    disabled={pending}
+                    disabled={save.isPending}
                     value={coordinates[axis]}
                     onChange={(event) => coordinate(axis, event.target.value)}
                   />
                 </label>
               ))}
             </div>
-            {!eligible.some((item) => !item.pin && !item.drawing) && !drawing.pins.length && (
-              <p className="t-meta text-graphite">
-                No eligible punch items. Create an item first, or remove an existing pin before
-                linking a new location.
-                <Button to={`/projects/${project.id}/items`}>Open Punch Items</Button>
-              </p>
-            )}
-            {selected && !supported && (
+            {!supported && (
               <FormAlert tone="info">
-                This item already has a pin on another drawing, or your role does not permit moving
-                it. Remove its existing pin before linking another location.
+                This pin can't be moved here. The item may have changed, or your role does not
+                permit moving pins.
               </FormAlert>
-            )}
-            {supported && (
-              <p className="t-meta text-graphite">
-                This item already has a pin on this drawing. Confirming moves that pin to the
-                selected location.
-              </p>
             )}
             {message && <FormAlert>{message}</FormAlert>}
             <div className="flex flex-wrap justify-end gap-3">
-              <Button disabled={pending} onClick={onCancel}>
+              <Button disabled={save.isPending} onClick={onCancel}>
                 Cancel
               </Button>
               <Button
                 type="submit"
                 variant="primary"
                 disabled={!supported || !coordinatesValid}
-                loading={pending}
-                loadingLabel="Saving pin…"
+                loading={save.isPending}
+                loadingLabel="Moving pin…"
               >
                 Save Pin
               </Button>

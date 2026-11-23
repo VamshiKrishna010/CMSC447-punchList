@@ -75,12 +75,13 @@ def _touch(item: PunchItem, project: Project) -> None:
 def create_item(db: Session, ctx: ProjectContext, body: ItemCreateIn) -> PunchItem:
     ctx.require(Perm.item_create)
     ctx.require_writable()
-    drawing = db.get(Drawing, body.pin.drawing_id) if body.pin else None
-    if body.pin and (not drawing or drawing.project_id != ctx.project.id):
+    # Every item is created together with its one pin (BR-01).
+    drawing = db.get(Drawing, body.pin.drawing_id)
+    if not drawing or drawing.project_id != ctx.project.id:
         raise ApiError(422, "validation", "Place the pin on a drawing in this project.")
-    if drawing and drawing.is_archived:
+    if drawing.is_archived:
         raise ApiError(409, "drawing_archived", "This drawing is archived. Pins can't be added.")
-    if body.pin and body.pin.page_number > drawing.page_count:
+    if body.pin.page_number > drawing.page_count:
         raise ApiError(422, "validation", f"Page must be between 1 and {drawing.page_count}.")
     check_due_date(body.due_date)
     assignee = resolve_assignee(db, ctx.project.id, body.assignee_id)
@@ -93,23 +94,18 @@ def create_item(db: Session, ctx: ProjectContext, body: ItemCreateIn) -> PunchIt
     number = project.next_item_number
     project.next_item_number = number + 1
 
-    pin = (
-        DrawingPin(
-            drawing_id=drawing.id,
-            page_number=body.pin.page_number,
-            x_position=body.pin.x,
-            y_position=body.pin.y,
-            color=STATUS_COLOR[ItemStatus.open],
-        )
-        if body.pin
-        else None
+    pin = DrawingPin(
+        drawing_id=drawing.id,
+        page_number=body.pin.page_number,
+        x_position=body.pin.x,
+        y_position=body.pin.y,
+        color=STATUS_COLOR[ItemStatus.open],
     )
-    if pin:
-        db.add(pin)
+    db.add(pin)
     db.flush()
     item = PunchItem(
         project_id=project.id,
-        pin_id=pin.id if pin else None,
+        pin_id=pin.id,
         item_number=number,
         title=body.title,
         description=body.description,
@@ -140,9 +136,7 @@ def create_item(db: Session, ctx: ProjectContext, body: ItemCreateIn) -> PunchIt
                 "location": item.location,
                 "due_date": item.due_date,
                 "assignee_id": assignee.user_id if assignee else None,
-                "pin": {"drawing_id": drawing.id, "page_number": pin.page_number, "x": body.pin.x, "y": body.pin.y}
-                if pin
-                else None,
+                "pin": {"drawing_id": drawing.id, "page_number": pin.page_number, "x": body.pin.x, "y": body.pin.y},
             }
         },
     )

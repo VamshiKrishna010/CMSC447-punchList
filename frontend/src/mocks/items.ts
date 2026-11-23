@@ -181,7 +181,7 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         projectsFor(user.id).find((p) => p.id === projectId)?.is_archived
       )
         return error(403, 'forbidden');
-      // Mirrors ItemCreateIn and services/items.py create_item: item and optional pin together.
+      // Mirrors ItemCreateIn and services/items.py create_item: the item and its required pin (BR-01).
       const body = (await request.json()) as {
         title?: string;
         category?: Category;
@@ -192,6 +192,11 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         assignee_id?: string | null;
         pin?: { drawing_id: string; page_number?: number; x: number; y: number } | null;
       };
+      if (!body.pin)
+        return error(422, 'validation', {
+          message: 'Check the highlighted fields.',
+          errors: [{ loc: ['body', 'pin'], msg: 'Field required', type: 'missing' }],
+        });
       const title = body.title?.trim() ?? '';
       if (
         !title ||
@@ -201,18 +206,17 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         (body.location?.length ?? 0) > 120
       )
         return error(422, 'validation');
-      const drawing = body.pin ? drawingLookup(body.pin.drawing_id) : undefined;
-      if (body.pin) {
-        const page = body.pin.page_number ?? 1;
-        if (!drawing || drawing.project_id !== projectId) return error(422, 'validation');
-        if (drawing.is_archived) return error(409, 'drawing_archived');
-        if (
-          page < 1 ||
-          page > drawing.page_count ||
-          ![body.pin.x, body.pin.y].every((value) => value >= 0 && value <= 1)
-        )
-          return error(422, 'validation');
-      }
+      const pin = body.pin;
+      const drawing = drawingLookup(pin.drawing_id);
+      const page = pin.page_number ?? 1;
+      if (!drawing || drawing.project_id !== projectId) return error(422, 'validation');
+      if (drawing.is_archived) return error(409, 'drawing_archived');
+      if (
+        page < 1 ||
+        page > drawing.page_count ||
+        ![pin.x, pin.y].every((value) => value >= 0 && value <= 1)
+      )
+        return error(422, 'validation');
       if (body.due_date && body.due_date < toISODate(new Date()))
         return error(422, 'due_date_past');
       if (body.assignee_id && !roleOf(body.assignee_id, projectId))
@@ -245,17 +249,14 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         version: 1,
         is_voided: false,
         void_reason: null,
-        pin:
-          body.pin && drawing
-            ? {
-                id: crypto.randomUUID(),
-                drawing_id: drawing.id,
-                page_number: body.pin.page_number ?? 1,
-                x: body.pin.x,
-                y: body.pin.y,
-              }
-            : null,
-        drawing: drawing ? { id: drawing.id, name: drawing.name } : null,
+        pin: {
+          id: crypto.randomUUID(),
+          drawing_id: drawing.id,
+          page_number: page,
+          x: pin.x,
+          y: pin.y,
+        },
+        drawing: { id: drawing.id, name: drawing.name },
         media_count: 0,
         comment_count: 0,
       };

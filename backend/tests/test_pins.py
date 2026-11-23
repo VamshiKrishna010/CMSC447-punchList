@@ -1,52 +1,53 @@
-"""Pin lifecycle uses real migrated storage and request-level project membership."""
-
-import uuid
+"""Every punch item keeps exactly one pin (BR-01, SRS 6.2.9); pins can be moved but not removed (4.5.6)."""
 
 import pytest
 from alembic.config import Config
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from alembic import command
 from app.config import BACKEND_DIR
 
 
-def unpinned(client, world, **fields):
-    response = client.post(
-        f"/api/projects/{world['project'].id}/punch-items",
-        headers=world["h"]["admin"],
-        json={"title": "Link this item", "category": "other", **fields},
-    )
-    assert response.status_code == 201, response.text
-    assert response.json()["pin"] is None
-    return response.json()
+def alembic_config(connection) -> Config:
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.attributes["configure_logger"] = False
+    config.attributes["connection"] = connection
+    return config
 
 
-def payload(item, **extra):
-    return {"punch_item_id": item["id"], "page_number": 1, "x": 0.42, "y": 0.68, **extra}
+def pin_id_nullable(connection) -> bool:
+    nullable = next(c for c in inspect(connection).get_columns("punch_item") if c["name"] == "pin_id")["nullable"]
+    connection.commit()  # leave no open transaction behind for the next Alembic command
+    return nullable
 
 
 @pytest.mark.parametrize("role", ["admin", "power"])
-def test_link_move_remove_relink_survives_reads(client, world, role):
-    item = unpinned(client, world)
+def test_pins_cannot_be_removed_but_can_be_moved(client, world, create_item, role):
     h = world["h"][role]
-    url = f"/api/drawings/{world['drawing']['id']}/pins"
-    pin = client.post(url, json=payload(item), headers=h)
-    assert pin.status_code == 201, pin.text
-    pin = pin.json()
-    assert pin["x"] == 0.42 and pin["color"] == "#DC2626"
-    assert client.post(url, json=payload(item), headers=h).json()["id"] == pin["id"]
-    assert len(client.get(f"/api/drawings/{world['drawing']['id']}", headers=h).json()["pins"]) == 1
-    assert client.post(url, json=payload(item, x=0.2), headers=h).status_code == 409
-    moved = client.patch(f"/api/pins/{pin['id']}", headers=h, json={"x": 0.2, "y": 0.3})
+    item = create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"])
+    pin_id = item["pin"]["id"]
+    removed = client.delete(f"/api/pins/{pin_id}", headers=h)
+    assert removed.status_code == 409
+    assert removed.json()["detail"]["code"] == "pin_required"
+    assert client.get(f"/api/punch-items/{item['id']}", headers=h).json()["pin"]["id"] == pin_id
+
+    moved = client.patch(f"/api/pins/{pin_id}", headers=h, json={"x": 0.2, "y": 0.3})
     assert moved.status_code == 200, moved.text
-    assert client.get(f"/api/punch-items/{item['id']}", headers=h).json()["pin"]["x"] == 0.2
-    assert client.delete(f"/api/pins/{pin['id']}", headers=h).status_code == 204
-    saved = client.get(f"/api/punch-items/{item['id']}", headers=h)
-    assert saved.status_code == 200 and saved.json()["pin"] is None and saved.json()["drawing"] is None
-    assert not client.get(f"/api/drawings/{world['drawing']['id']}", headers=h).json()["pins"]
-    assert client.post(url, json=payload(item), headers=h).status_code == 201
+    saved = client.get(f"/api/punch-items/{item['id']}", headers=h).json()
+    assert (saved["pin"]["id"], saved["pin"]["x"], saved["pin"]["y"]) == (pin_id, 0.2, 0.3)
     history = client.get(f"/api/punch-items/{item['id']}/history", headers=h).json()
-    assert any(e["details"] and e["details"].get("operation") == "pin_removed" for e in history)
+    assert [e["action"] for e in history] == ["PinMoved", "Created"]
+
+
+def test_linking_a_pin_to_an_existing_item_no_longer_exists(client, world, create_item):
+    item = create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"])
+    response = client.post(
+        f"/api/drawings/{world['drawing']['id']}/pins",
+        json={"punch_item_id": item["id"], "page_number": 1, "x": 0.5, "y": 0.5},
+        headers=world["h"]["admin"],
+    )
+    assert response.status_code == 404 and response.json()["detail"]["code"] == "not_found"
 
 
 def test_reads_and_writes_respect_membership_and_assignment(client, world, create_item):
@@ -66,51 +67,76 @@ def test_reads_and_writes_respect_membership_and_assignment(client, world, creat
     assert [i["id"] for i in items] == [mine["id"]]
     for role in ["collab", "other"]:
         h = world["h"][role]
-        assert client.post(f"/api/drawings/{d}/pins", json=payload(mine), headers=h).status_code in (403, 404)
         assert client.patch(f"/api/pins/{mine['pin']['id']}", json={"x": 0.1, "y": 0.1}, headers=h).status_code in (
             403,
             404,
         )
-        assert client.delete(f"/api/pins/{mine['pin']['id']}", headers=h).status_code in (403, 404)
-    assert client.post(f"/api/drawings/{d}/pins", json=payload(mine)).status_code == 401
+    assert client.delete(f"/api/pins/{secret['pin']['id']}", headers=collab).status_code == 404
+    assert client.delete(f"/api/pins/{mine['pin']['id']}", headers=world["h"]["other"]).status_code == 404
+    assert client.delete(f"/api/pins/{mine['pin']['id']}").status_code == 401
 
 
-def test_rejects_cross_project_bounds_and_archive(client, world, make_project, upload_drawing):
-    from app.models import RoleKey
-
-    item = unpinned(client, world)
+def test_moves_are_bounded_and_archived_drawings_are_read_only(client, world, create_item):
     h = world["h"]["admin"]
-    d = world["drawing"]["id"]
-    other = make_project({world["users"]["admin"]: RoleKey.admin})
-    other_d = upload_drawing(other.id, h)
-    assert client.post(f"/api/drawings/{other_d['id']}/pins", json=payload(item), headers=h).status_code == 422
-    for extra in [
-        {"x": 1.1},
-        {"y": -0.1},
-        {"page_number": 2},
-        {"page_number": 0},
-        {"punch_item_id": str(uuid.uuid4())},
-    ]:
-        assert client.post(f"/api/drawings/{d}/pins", json=payload(item, **extra), headers=h).status_code == 422
-    assert client.patch(f"/api/drawings/{d}", json={"is_archived": True}, headers=h).status_code == 200
-    assert client.post(f"/api/drawings/{d}/pins", json=payload(item), headers=h).status_code == 409
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    url = f"/api/pins/{item['pin']['id']}"
+    for body in [{"x": 1.1, "y": 0.5}, {"x": 0.5, "y": -0.1}, {"x": 0.5, "y": 0.5, "page_number": 2}]:
+        assert client.patch(url, json=body, headers=h).status_code == 422
+    assert (
+        client.patch(f"/api/drawings/{world['drawing']['id']}", json={"is_archived": True}, headers=h).status_code
+        == 200
+    )
+    assert client.patch(url, json={"x": 0.5, "y": 0.5}, headers=h).status_code == 409
 
 
-def test_migration_preserves_populated_items_and_history(client, world, create_item, db):
+def test_database_refuses_an_item_without_a_pin(world, create_item, db):
+    create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"])
+    db.commit()
+    with pytest.raises(IntegrityError):
+        db.execute(text("UPDATE punch_item SET pin_id = NULL"))
+        db.flush()
+    db.rollback()
+
+
+def test_migration_0004_round_trips_and_preserves_items(client, world, create_item, db):
     item = create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"])
     db.commit()
-    config = Config(str(BACKEND_DIR / "alembic.ini"))
-    config.attributes["configure_logger"] = False
     with db.get_bind().connect() as connection:
-        config.attributes["connection"] = connection
-        command.downgrade(config, "0001")
+        config = alembic_config(connection)
+        assert not pin_id_nullable(connection)
+        command.downgrade(config, "0003")
+        assert pin_id_nullable(connection)
         command.upgrade(config, "head")
-        sqlite = connection.dialect.name == "sqlite"  # PostgreSQL always enforces foreign keys
-        if sqlite:
+        assert not pin_id_nullable(connection)
+        if connection.dialect.name == "sqlite":  # PostgreSQL always enforces foreign keys
             assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
-        assert next(c for c in inspect(connection).get_columns("punch_item") if c["name"] == "pin_id")["nullable"]
+            assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
         assert connection.execute(text("SELECT count(*) FROM punch_item")).scalar() == 1
         assert connection.execute(text("SELECT count(*) FROM activity_history")).scalar() >= 1
-        if sqlite:
-            assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
-    assert client.get(f"/api/punch-items/{item['id']}", headers=world["h"]["admin"]).status_code == 200
+    saved = client.get(f"/api/punch-items/{item['id']}", headers=world["h"]["admin"]).json()
+    assert saved["pin"]["id"] == item["pin"]["id"]
+
+
+def test_migration_0004_stops_and_lists_unpinned_items(client, world, create_item, db):
+    p, d, h = world["project"], world["drawing"]["id"], world["h"]["admin"]
+    create_item(p.id, d, h)
+    second = create_item(p.id, d, h, title="Left unpinned by the old schema")
+    db.commit()
+    with db.get_bind().connect() as connection:
+        config = alembic_config(connection)
+        command.downgrade(config, "0003")
+        # What the old "Remove pin" action left behind.
+        pin_id = connection.execute(
+            text("SELECT pin_id FROM punch_item WHERE item_number = 2"),
+        ).scalar()
+        connection.execute(text("UPDATE punch_item SET pin_id = NULL WHERE item_number = 2"))
+        connection.execute(text("DELETE FROM drawing_pin WHERE id = :id"), {"id": pin_id})
+        connection.commit()
+
+        with pytest.raises(RuntimeError, match=rf"Pin these items before upgrading.*{p.name} #2$"):
+            command.upgrade(config, "head")
+        connection.rollback()
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert pin_id_nullable(connection)
+        assert connection.execute(text("SELECT count(*) FROM punch_item")).scalar() == 2
+    assert client.get(f"/api/punch-items/{second['id']}", headers=h).json()["title"] == second["title"]

@@ -105,8 +105,9 @@ function DrawingWorkspace({
   const [sourceUrl, setSourceUrl] = useState(drawing.file_url);
   const [attempt, setAttempt] = useState(0);
   const [placing, setPlacing] = useState(false);
-  // 'create' places a pin for a new item (SRS 4.5.1); 'link' places or moves a pin for an existing one.
-  const [mode, setMode] = useState<'create' | 'link'>('link');
+  // 'create' places the pin for a new item (SRS 4.5.1); 'move' relocates an existing item's pin (4.5.6).
+  // Every item has exactly one pin (BR-01), so pins are never linked to or removed from items.
+  const [mode, setMode] = useState<'create' | 'move'>('create');
   const [movingItem, setMovingItem] = useState<string>();
   const [draft, setDraft] = useState<{ point: Point; page: number } | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
@@ -250,14 +251,7 @@ function DrawingWorkspace({
         page={page}
         pageCount={pageCount}
         setPage={changePage}
-        placing={placing && mode === 'link'}
         canPlace={canPlace}
-        setPlacing={(value) => {
-          setMode('link');
-          setPlacing(value);
-          setMovingItem(undefined);
-          setDraft(null);
-        }}
         adding={creating}
         setAdding={(value) => {
           setMode('create');
@@ -345,14 +339,14 @@ function DrawingWorkspace({
           <Button onClick={cancel}>Cancel</Button>
         </div>
       )}
-      {placing && mode === 'link' && canPlace && (
+      {placing && mode === 'move' && canMove && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 border-y border-rule bg-navigation-wash px-4 py-2 text-navigation"
         >
           <p>
-            Click a location on the drawing, or choose the center and adjust its coordinates.
-            Dragging only pans.
+            Click the pin's new location, or choose the center and adjust its coordinates. Dragging
+            only pans.
           </p>
           <Button
             onClick={() => {
@@ -540,14 +534,8 @@ function DrawingWorkspace({
               viewport.current?.focus();
             }}
             canMove={canMove}
-            canRemove={permissions.canRemovePins && !drawing.is_archived}
-            pinId={selected.pin.id}
-            onRemoved={() => {
-              setSelectedId(undefined);
-              setNotice('Pin removed. The punch item has been kept.');
-            }}
             onMove={() => {
-              setMode('link');
+              setMode('move');
               setMovingItem(selected.item.id);
               setPlacing(true);
               viewport.current?.focus();
@@ -576,7 +564,7 @@ function DrawingWorkspace({
         {visible.length} permitted pins on page {page}. Drag to pan. Keyboard: arrow keys to pan,
         +/− to zoom, Home to fit.
       </p>
-      {draft && canPlace && mode === 'link' && (
+      {draft && canMove && mode === 'move' && movingItem && (
         <PinPlacementDialog
           project={project}
           drawing={drawing}
@@ -588,7 +576,7 @@ function DrawingWorkspace({
           onCancel={cancel}
           onSaved={(pinId) => {
             setSelectedId(pinId);
-            setNotice(movingItem ? 'Pin moved successfully.' : 'Pin saved successfully.');
+            setNotice('Pin moved successfully.');
             cancel();
           }}
         />

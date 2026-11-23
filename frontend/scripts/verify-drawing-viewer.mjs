@@ -74,12 +74,13 @@ try {
 
   await page.getByRole('button', { name: 'Fit to Screen' }).click();
   await ready(page);
-  await page.getByRole('button', { name: 'Place Pin', exact: true }).click();
+  // Every item keeps its one pin (BR-01): relocate item 14's pin with Move Pin.
+  await page.getByRole('button', { name: /^Item 14,/ }).click();
+  await page.getByRole('button', { name: 'Move Pin', exact: true }).click();
   const world = await page.getByTestId('drawing-content').boundingBox();
   await page.mouse.click(world.x + world.width * 0.42, world.y + world.height * 0.68);
-  const dialog = page.getByRole('dialog', { name: 'Link Pin to Punch Item', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Move Pin', exact: true });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Punch item', { exact: true }).selectOption('i14');
   await dialog.getByRole('button', { name: 'Save Pin' }).click();
   await expect(dialog).toHaveCount(0, { timeout: 15000 });
   await page.getByRole('button', { name: 'Close pin details' }).click();
@@ -88,7 +89,7 @@ try {
   await page.reload();
   await ready(page);
   await alignment(page, 0.42, 0.68);
-  report.checks.push('Existing-item pin placement saves through PATCH and survives browser reload');
+  report.checks.push('Moving an existing pin saves through PATCH and survives browser reload');
   await page.getByRole('button', { name: /^Item 14,/ }).click();
   await expect(page.getByRole('link', { name: 'View Full Punch Item' })).toHaveAttribute(
     'href',
@@ -147,7 +148,7 @@ try {
   await login(member, 'marcus.lee@chesapeakemech.test');
   await member.goto(`${base}/projects/P1/drawings/d-a101`);
   await ready(member);
-  await expect(member.getByRole('button', { name: 'Place Pin', exact: true })).toHaveCount(0);
+  await expect(member.getByRole('button', { name: '+ Add Item', exact: true })).toHaveCount(0);
   await expect(member.getByRole('button', { name: /^Item 14,/ })).toHaveCount(0);
   await member.getByRole('button', { name: 'Next drawing page' }).click();
   await ready(member);

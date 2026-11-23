@@ -9,7 +9,6 @@ import { server } from '../../test/setup';
 import { api } from '../../lib/apiClient';
 import { DrawingViewerPage } from './DrawingViewer';
 import type { Size } from './viewerModel';
-import { getMockItems } from '../../mocks/items';
 
 // Rendering itself is checked in Chromium. Component tests exercise real API
 // hooks, access boundaries, placement, persistence, filtering and interaction.
@@ -53,55 +52,41 @@ describe('Drawing viewer', () => {
   it('cancels placement with Escape while the toolbar button still has focus', async () => {
     await openViewer();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Place Pin' }));
+    await user.click(screen.getByRole('button', { name: '+ Add Item' }));
+    expect(screen.getByRole('button', { name: '+ Add Item' })).toHaveFocus();
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('button', { name: 'Place Pin' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Cancel Placement' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Add Item' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.queryByText('Tap the location of the issue.')).not.toBeInTheDocument();
   });
   it.each(['dana', 'priya'])(
-    'links an unpinned item through POST for %s without creating another item',
+    'keeps every pin on its item for %s: Move only, no Place Pin or Remove Pin (BR-01)',
     async (userId) => {
-      const result = await openViewer(userId);
-      const item = await api<{ id: string }>('/projects/P1/punch-items', {
-        method: 'POST',
-        body: JSON.stringify({ title: 'Unpinned work', category: 'other', description: null }),
-      });
-      await result.client.invalidateQueries({ queryKey: ['drawing-items'] });
+      await openViewer(userId);
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: 'Place Pin' }));
-      await user.click(screen.getByRole('button', { name: 'Choose center location' }));
-      // Refresh query after creating the existing item outside the viewer.
-      await waitFor(() =>
-        expect(screen.getByRole('option', { name: /Unpinned work/ })).toBeInTheDocument(),
-      );
-      await user.type(screen.getByLabelText('Search punch items'), 'Unpinned');
-      await user.selectOptions(screen.getByLabelText('Punch item'), item.id);
-      await user.click(screen.getByRole('button', { name: 'Save Pin' }));
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      expect(await screen.findByText('Pin saved successfully.')).toBeInTheDocument();
-      const saved = await api<{ pin: { drawing_id: string; x: number; y: number } }>(
-        '/punch-items/' + item.id,
-      );
-      expect(saved.pin).toMatchObject({ drawing_id: 'd-a101', x: 0.5, y: 0.5 });
+      expect(screen.queryByRole('button', { name: 'Place Pin' })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: /Item 14, Leaking/ }));
+      await screen.findByRole('heading', { name: 'Leaking sink trap under lab sink' });
+      expect(screen.getByRole('button', { name: 'Move Pin' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Remove Pin' })).not.toBeInTheDocument();
+      // The API refuses too, the same way the backend does.
+      await expect(api('/pins/pin-i14', { method: 'DELETE' })).rejects.toMatchObject({
+        status: 409,
+        code: 'pin_required',
+      });
+      expect((await api<{ pin: { id: string } }>('/punch-items/i14')).pin.id).toBe('pin-i14');
     },
   );
-  it('confirms removal without deleting the item, and can link it again', async () => {
+  it('rejects creating an item without a pin, the same way the backend does', async () => {
     await openViewer();
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /Item 14, Leaking/ }));
-    await user.click(await screen.findByRole('button', { name: 'Remove Pin' }));
-    const dialog = screen.getByRole('dialog', { name: 'Remove Pin?' });
-    await user.click(within(dialog).getByRole('button', { name: 'Remove Pin' }));
-    await screen.findByText('Pin removed. The punch item has been kept.');
-    const item = await api<{ pin: null; title: string }>('/punch-items/i14');
-    expect(item.pin).toBeNull();
-    expect(item.title).toBe('Leaking sink trap under lab sink');
-    await user.click(screen.getByRole('button', { name: 'Place Pin' }));
-    await user.click(screen.getByRole('button', { name: 'Choose center location' }));
-    await user.selectOptions(screen.getByLabelText('Punch item'), 'i14');
-    await user.click(screen.getByRole('button', { name: 'Save Pin' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByRole('button', { name: /Item 14, Leaking/ })).toBeInTheDocument();
+    await expect(
+      api('/projects/P1/punch-items', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'No location', category: 'other', description: null }),
+      }),
+    ).rejects.toMatchObject({ status: 422, code: 'validation' });
   });
   it('opens a permitted deep link on the pin page with selected details', async () => {
     await openViewer('marcus', '/projects/P1/drawings/d-a101?page=2&pin=pin-i9');
@@ -134,13 +119,13 @@ describe('Drawing viewer', () => {
     await user.selectOptions(screen.getByLabelText('Filter pins by priority'), 'high');
     expect(screen.queryByRole('button', { name: /Item 7, Water stain/ })).not.toBeInTheDocument();
   });
-  it('confirms an existing pin location and reads it back from the API', async () => {
+  it('moves an existing pin and reads the new location back from the API', async () => {
     await openViewer();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Place Pin' }));
+    await user.click(await screen.findByRole('button', { name: /Item 14, Leaking/ }));
+    await user.click(await screen.findByRole('button', { name: 'Move Pin' }));
     await user.click(screen.getByRole('button', { name: 'Choose center location' }));
-    const dialog = screen.getByRole('dialog', { name: 'Link Pin to Punch Item' });
-    await user.selectOptions(within(dialog).getByLabelText('Punch item'), 'i14');
+    const dialog = screen.getByRole('dialog', { name: 'Move Pin' });
     await user.clear(within(dialog).getByLabelText('Across (%)'));
     await user.type(within(dialog).getByLabelText('Across (%)'), '42');
     await user.click(within(dialog).getByRole('button', { name: 'Save Pin' }));
@@ -158,44 +143,27 @@ describe('Drawing viewer', () => {
       top: '50%',
     });
   });
-  it('does not save on cancel and does not fabricate linking to another drawing', async () => {
-    server.use(
-      http.get('*/projects/P1/punch-items', () => {
-        const items = getMockItems()
-          .filter((item) => item.project_id === 'P1')
-          .map((item) =>
-            item.id === 'i3'
-              ? { ...item, drawing: { id: 'another-drawing', name: 'Another drawing' } }
-              : item,
-          );
-        return HttpResponse.json({ items, total: items.length });
-      }),
-    );
+  it('does not move the pin on cancel', async () => {
     await openViewer();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Place Pin' }));
+    await user.click(await screen.findByRole('button', { name: /Item 14, Leaking/ }));
+    await user.click(await screen.findByRole('button', { name: 'Move Pin' }));
     await user.click(screen.getByRole('button', { name: 'Choose center location' }));
-    const dialog = screen.getByRole('dialog');
-    await user.selectOptions(within(dialog).getByLabelText('Punch item'), 'i3');
-    expect(within(dialog).getByRole('button', { name: 'Save Pin' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(
-      within(dialog).getByText(/Remove its existing pin before linking another location/),
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Move Pin' });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(sessionStorage.getItem('punchlist-demo-pin:i14')).toBeNull();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const item = await api<{ pin: { x: number; y: number } }>('/punch-items/i14');
+    expect(item.pin).not.toMatchObject({ x: 0.5, y: 0.5 });
   });
   it('keeps the placement dialog open after a failed save and allows retry', async () => {
     window.history.replaceState({}, '', '/?mockDelay=0&mockFail=pin-save');
     await openViewer();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Place Pin' }));
+    await user.click(await screen.findByRole('button', { name: /Item 14, Leaking/ }));
+    await user.click(await screen.findByRole('button', { name: 'Move Pin' }));
     await user.click(screen.getByRole('button', { name: 'Choose center location' }));
-    await user.selectOptions(screen.getByLabelText('Punch item'), 'i14');
     await user.click(screen.getByRole('button', { name: 'Save Pin' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The pin could not be saved.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The pin could not be moved.');
     window.history.replaceState({}, '', '/?mockDelay=0');
     await user.click(screen.getByRole('button', { name: 'Save Pin' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -220,16 +188,16 @@ describe('Drawing viewer', () => {
   });
   it('ignores a drag in placement mode', async () => {
     await openViewer();
-    await userEvent.click(screen.getByRole('button', { name: 'Place Pin' }));
+    await userEvent.click(screen.getByRole('button', { name: '+ Add Item' }));
     const canvas = screen.getByRole('region', { name: 'Interactive drawing canvas' });
     fireEvent.pointerDown(canvas, { pointerId: 1, button: 0, clientX: 200, clientY: 200 });
     fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 300, clientY: 250 });
     fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 300, clientY: 250 });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'New punch item' })).not.toBeInTheDocument();
   });
   it('limits collaborators to own pins and hides write actions', async () => {
     await openViewer('marcus');
-    expect(screen.queryByRole('button', { name: 'Place Pin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Add Item' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Item 14/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Next drawing page' }));
     await userEvent.click(await screen.findByRole('button', { name: /Item 9, Loose diffuser/ }));

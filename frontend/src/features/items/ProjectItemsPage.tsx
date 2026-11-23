@@ -9,7 +9,7 @@ import { CATEGORY_LABEL, PRIORITY_LABEL, STATUS_LABEL } from '../../lib/types';
 import type { ProjectSummary } from '../../lib/types';
 import { daysOverdue, dueLabel } from '../../lib/dates';
 import { categories, useProjectItems } from './api';
-import { CreateItemDialog } from './CreateItemDialog';
+import { Button } from '../../components/Button';
 import { projectPermissions } from '../../lib/permissions';
 import '../drawings/viewer.css';
 
@@ -39,8 +39,16 @@ export function ProjectItemsPage({ project }: { project: ProjectSummary }) {
         kicker={project.name}
         title="Punch Items"
         actions={
+          // BR-01 / SRS 4.5.1: items are created on a drawing, where they get their pin.
           projectPermissions(project).canCreateItems &&
-          !project.is_archived && <CreateItemDialog projectId={project.id} />
+          !project.is_archived && (
+            <div className="grid justify-items-end gap-1">
+              <Button variant="primary" to={`/projects/${project.id}/drawings`}>
+                Add Items on a Drawing
+              </Button>
+              <p className="t-meta text-graphite">Open a drawing and use + Add Item.</p>
+            </div>
+          )
         }
       />
       <div className="mb-4 flex flex-wrap items-end gap-3">

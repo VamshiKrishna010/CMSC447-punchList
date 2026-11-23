@@ -127,8 +127,8 @@ export type CreateItemBody = {
   priority?: Priority;
   due_date?: string | null;
   assignee_id?: string | null; // user id of a project member (BR-06)
-  // SRS 4.5.1: item and pin are created together in one request.
-  pin?: { drawing_id: string; page_number: number; x: number; y: number } | null;
+  // SRS 4.5.1 / BR-01: every item is created together with its one pin.
+  pin: { drawing_id: string; page_number: number; x: number; y: number };
 };
 
 export function useCreateItem(projectId: string) {

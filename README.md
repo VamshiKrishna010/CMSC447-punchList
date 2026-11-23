@@ -79,7 +79,7 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 ### Still to build
 
 - [x] Drawing upload UI: Upload Drawing modal, Drawings page, and a Drawings button on Project Overview (SRS 4.4.1–4.4.3). PDF only, 100 MB limit, Admins only; verified against PostgreSQL.
-- [x] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, click-to-place pins, link/move/remove pins without deleting the item (SRS 4.4.4, 4.5.1, 4.5.4–4.5.6). Pins move through a Move action and a new click, not by dragging.
+- [x] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, + Add Item to create an item and its pin together, and Move Pin (SRS 4.4.4, 4.5.1–4.5.6). Every item has exactly one pin (BR-01): pins can't be removed, and items can't be created without one. Pins move through a Move action and a new click, not by dragging.
 - [x] Project create/edit/archive UI, with optional start and expected end dates.
 - [ ] Companies UI on the project settings page. The API exists.
 - [ ] Member invite / add / remove UI (the Members page only changes roles today). APIs exist.

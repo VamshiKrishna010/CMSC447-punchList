@@ -51,17 +51,14 @@ try {
   );
   assert.ok(project);
   const name = `Pin QA ${Date.now()}`;
+  const before = await read(page, `/projects/${project.id}/punch-items?limit=500`);
+  // BR-01: the list page sends users to a drawing; items are never created without a pin.
   await page.goto(`${base}/projects/${project.id}/items`);
-  await page.getByRole('button', { name: 'Create Punch Item', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(name);
-  await page.getByRole('button', { name: 'Create Item', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  const items = await read(page, `/projects/${project.id}/punch-items?limit=500`);
-  const item = items.items.find((i) => i.title === name);
-  assert.ok(item && !item.pin);
-  await page.goto(`${base}/projects/${project.id}/items/${item.id}`);
   await expect(page.getByRole('button', { name: 'Create Punch Item' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'View on Drawing' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Add Items on a Drawing' })).toHaveAttribute(
+    'href',
+    `/projects/${project.id}/drawings`,
+  );
   await page.goto(`${base}/projects/${project.id}/drawings`);
   await page.getByRole('button', { name: 'Upload Drawing', exact: true }).click();
   const pdf = await PDFDocument.create();
@@ -86,26 +83,27 @@ try {
   const drawingId = new URL(page.url()).pathname.split('/')[4];
   await page.getByRole('button', { name: 'Next drawing page' }).click();
   await ready(page);
-  await page.getByRole('button', { name: 'Place Pin', exact: true }).click();
-  await page.getByRole('button', { name: 'Choose center location' }).click();
-  await expect(page.getByLabel('Temporary pin location')).toBeVisible();
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(page.getByLabel('Temporary pin location')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Place Pin', exact: true }).click();
-  await page.getByRole('button', { name: 'Choose center location' }).click();
+  await expect(page.getByRole('button', { name: 'Place Pin', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '+ Add Item', exact: true }).click();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  report.checks.push(
-    'Existing item created independently; Cancel/Escape remove previews without writes',
-  );
-  await page.getByRole('button', { name: 'Place Pin', exact: true }).click();
+  await expect(page.getByText('Tap the location of the issue.')).toHaveCount(0);
+  await page.getByRole('button', { name: '+ Add Item', exact: true }).click();
   const world = await page.getByTestId('drawing-content').boundingBox();
+  await page.mouse.click(world.x + world.width * 0.5, world.y + world.height * 0.5);
+  await expect(page.getByLabel('Temporary pin location')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel new punch item' }).click();
+  await expect(page.getByLabel('Temporary pin location')).toHaveCount(0);
+  report.checks.push(
+    'Escape and Cancel leave placement and discard the temporary pin without writes',
+  );
+  await page.getByRole('button', { name: '+ Add Item', exact: true }).click();
   await page.mouse.click(world.x + world.width * 0.42, world.y + world.height * 0.68);
-  const dialog = page.getByRole('dialog', { name: 'Link Pin to Punch Item' });
-  await dialog.getByLabel('Search punch items').fill(name);
-  await dialog.getByLabel('Punch item', { exact: true }).selectOption(item.id);
+  const form = page.getByRole('complementary', { name: 'New punch item' });
+  await form.getByLabel('Title (required)').fill(name);
+  await form.getByLabel('Category (required)').selectOption('other');
   let attempts = 0;
-  await page.route(`**/drawings/${drawingId}/pins`, async (route) => {
+  await page.route(`**/projects/${project.id}/punch-items`, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
     attempts++;
     if (attempts === 1)
       await route.fulfill({
@@ -115,28 +113,28 @@ try {
       });
     else await route.continue();
   });
-  await dialog.getByRole('button', { name: 'Save Pin' }).evaluate((button) => {
+  await form.getByRole('button', { name: 'Save Item' }).evaluate((button) => {
     button.click();
     button.click();
   });
-  await expect(dialog.getByRole('alert')).toContainText('temporary location is preserved');
+  await expect(form.getByRole('alert')).toContainText('Your entries and pin are kept');
   assert.equal(attempts, 1);
   await expect(page.getByLabel('Temporary pin location')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Save Pin' }).evaluate((button) => {
+  await form.getByRole('button', { name: 'Save Item' }).evaluate((button) => {
     button.click();
     button.click();
   });
-  await expect(dialog).toHaveCount(0);
+  await expect(form).toHaveCount(0);
   assert.equal(attempts, 2);
-  await page.unroute(`**/drawings/${drawingId}/pins`);
+  await page.unroute(`**/projects/${project.id}/punch-items`);
+  const after = await read(page, `/projects/${project.id}/punch-items?limit=500`);
+  assert.equal(after.total, before.total + 1);
+  const item = after.items.find((i) => i.title === name);
   let saved = await read(page, `/punch-items/${item.id}`);
   const pinId = saved.pin.id;
+  assert.equal(saved.pin.drawing_id, drawingId);
   assert.equal(saved.pin.page_number, 2);
   assert.ok(Math.abs(saved.pin.x - 0.42) < 0.001);
-  assert.equal(
-    (await read(page, `/projects/${project.id}/punch-items?limit=500`)).total,
-    items.total,
-  );
   await page.getByRole('button', { name: 'Close pin details' }).click();
   await ready(page);
   await alignment(page, item.item_number, 0.42, 0.68);
@@ -165,7 +163,7 @@ try {
   await page.getByRole('button', { name: 'Next drawing page' }).click();
   await ready(page);
   report.checks.push(
-    'Real POST persistence after reload; duplicate guard, retry, page isolation, zoom/pan/tablet alignment',
+    '+ Add Item creates item and pin in one POST; duplicate guard, retry, reload, page isolation, zoom/pan/tablet alignment',
   );
   await page.goto(`${base}/projects/${project.id}/items/${item.id}`);
   await page.getByRole('link', { name: 'View on Drawing', exact: true }).click();
@@ -191,21 +189,20 @@ try {
   assert.equal(saved.pin.x, 0.34);
   assert.equal(saved.pin.y, 0.61);
   assert.equal(saved.pin.id, pinId);
-  await page.getByRole('button', { name: 'Remove Pin', exact: true }).click();
-  let removal = page.getByRole('dialog', { name: 'Remove Pin?' });
-  await removal.getByRole('button', { name: 'Cancel', exact: true }).click();
-  assert.ok((await read(page, `/punch-items/${item.id}`)).pin);
-  await page.getByRole('button', { name: 'Remove Pin', exact: true }).click();
-  removal = page.getByRole('dialog', { name: 'Remove Pin?' });
-  await removal.getByRole('button', { name: 'Remove Pin', exact: true }).click();
-  await expect(removal).toHaveCount(0);
-  saved = await read(page, `/punch-items/${item.id}`);
-  assert.equal(saved.pin, null);
-  assert.equal(saved.title, name);
-  await page.goto(`${base}/projects/${project.id}/items/${item.id}`);
-  await expect(page.getByRole('link', { name: 'View on Drawing' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove Pin' })).toHaveCount(0);
+  const unpin = await page.evaluate(async (id) => {
+    const { api } = await import('/src/lib/apiClient.ts');
+    try {
+      await api(`/pins/${id}`, { method: 'DELETE' });
+      return { status: 204 };
+    } catch (error) {
+      return { status: error.status, code: error.code };
+    }
+  }, pinId);
+  assert.deepEqual(unpin, { status: 409, code: 'pin_required' });
+  assert.equal((await read(page, `/punch-items/${item.id}`)).pin.id, pinId);
   report.checks.push(
-    'View on Drawing selects page, centers/highlights pin, opens details; PATCH moves; confirmed DELETE preserves item',
+    'View on Drawing selects page, centers/highlights pin, opens details; PATCH moves; pins cannot be removed (409 pin_required)',
   );
   await context.close();
   const memberContext = await browser.newContext();
@@ -213,7 +210,7 @@ try {
   await login(member, 'marcus.lee@chesapeakemech.test');
   await member.goto(`${base}/projects/${project.id}/drawings/${drawingId}`);
   await ready(member);
-  await expect(member.getByRole('button', { name: 'Place Pin', exact: true })).toHaveCount(0);
+  await expect(member.getByRole('button', { name: '+ Add Item', exact: true })).toHaveCount(0);
   await expect(
     member.getByRole('button', { name: new RegExp(`^Item ${item.item_number},`) }),
   ).toHaveCount(0);

@@ -297,13 +297,6 @@ class PinMoveIn(StrictModel):
     y: Ratio
 
 
-class PinLinkIn(StrictModel):
-    punch_item_id: uuid.UUID
-    page_number: int = Field(default=1, ge=1)
-    x: Ratio
-    y: Ratio
-
-
 # Red, orange, and green are reserved for status (SRS 7.1.4), so markups use other hues.
 MARKUP_COLORS = {"#1D4ED8", "#7C3AED", "#DB2777", "#0891B2", "#111111", "#FDB515"}
 STROKE_WIDTHS = {1, 2, 4}
@@ -381,7 +374,7 @@ class PersonOut(BaseModel):
 
 
 class ItemCreateIn(StrictModel):
-    """Title and category are required; an existing item may be pinned later."""
+    """Title, category, and the pin location are required (BR-01, BR-02)."""
 
     title: str = Field(min_length=1, max_length=100)
     category: Category
@@ -390,7 +383,7 @@ class ItemCreateIn(StrictModel):
     priority: Priority = Priority.medium
     due_date: date | None = None
     assignee_id: uuid.UUID | None = None  # user id of a project member
-    pin: PinIn | None = None
+    pin: PinIn
 
     @field_validator("title")
     @classmethod
