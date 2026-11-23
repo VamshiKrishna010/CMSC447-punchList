@@ -57,6 +57,17 @@ export const itemSchema = z.object({
   comment_count: z.number().int(),
 });
 export const itemListSchema = z.object({ items: z.array(itemSchema), total: z.number().int() });
+export const mediaSchema = z.object({
+  id: z.string(),
+  media_type: z.string(),
+  content_type: z.string(),
+  url: z.string(),
+  original_name: z.string().nullable(),
+  file_size_bytes: z.number(),
+  upload_date: z.string(),
+  uploaded_by: personSchema,
+});
+export type ItemMedia = z.infer<typeof mediaSchema>;
 export const commentSchema = z.object({
   id: z.string(),
   author: personSchema,
@@ -156,6 +167,44 @@ export function useItem(itemId: string | undefined, enabled = true) {
     enabled: !!user && !!itemId && enabled,
     queryFn: () => api(`/punch-items/${itemId}`, {}, itemSchema),
     refetchInterval: 5_000,
+  });
+}
+
+// SRS 4.6.3: media comes with the item detail (ItemDetailOut.media), oldest first.
+export function useItemMedia(itemId: string, enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['item-media', user?.id, itemId],
+    enabled: !!user && enabled,
+    queryFn: async () =>
+      (
+        await api(
+          `/punch-items/${itemId}`,
+          {},
+          itemSchema.extend({ media: z.array(mediaSchema).default([]) }),
+        )
+      ).media,
+    refetchInterval: 5_000,
+  });
+}
+
+export const MEDIA_QUERY_KEYS = [
+  'item-media',
+  'item',
+  'items',
+  'pin-item',
+  'item-history',
+  'drawing-items',
+  'assigned',
+];
+
+// SRS 4.6.5: the uploader or an Admin removes media; the backend logs MediaRemoved.
+export function useRemoveMedia() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (mediaId: string) => api(`/media/${mediaId}`, { method: 'DELETE' }),
+    onSettled: () =>
+      Promise.all(MEDIA_QUERY_KEYS.map((key) => client.invalidateQueries({ queryKey: [key] }))),
   });
 }
 

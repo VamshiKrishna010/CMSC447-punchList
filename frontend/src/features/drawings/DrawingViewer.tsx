@@ -560,13 +560,18 @@ function DrawingWorkspace({
             drawing={drawing}
             draft={createDraft}
             onCancel={cancel}
-            onSaved={(item) => {
+            onSaved={(item, photoCount) => {
               if (createDraft.page !== page) {
                 setPage(createDraft.page);
                 setReady(false);
               }
               setSelectedId(item.pin?.id);
-              setNotice(`Punch item #${item.item_number} created.`);
+              setNotice(
+                `Punch item #${item.item_number} created.` +
+                  (photoCount
+                    ? ` Uploading ${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}…`
+                    : ''),
+              );
               cancel();
             }}
           />

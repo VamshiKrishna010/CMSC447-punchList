@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../lib/apiClient';
 import { useAuth } from '../auth/AuthContext';
 import { useProjectAccess } from '../projects/useProjectAccess';
-import { itemSchema, itemListSchema, personSchema } from '../items/api';
+import { itemSchema, itemListSchema, mediaSchema } from '../items/api';
 import { drawingSchema } from './api';
 import { pinSchema } from './viewerModel';
 import type { Point } from './viewerModel';
@@ -164,16 +164,7 @@ export function useRemovePin(projectId: string) {
   });
 }
 
-export const mediaSchema = z.object({
-  id: z.string(),
-  media_type: z.string(),
-  content_type: z.string(),
-  url: z.string(),
-  original_name: z.string().nullable(),
-  file_size_bytes: z.number(),
-  upload_date: z.string(),
-  uploaded_by: personSchema,
-});
+export { mediaSchema } from '../items/api';
 export function usePinItemDetail(project: ProjectSummary, itemId: string) {
   const { user } = useAuth();
   const access = useProjectAccess(project.id);
