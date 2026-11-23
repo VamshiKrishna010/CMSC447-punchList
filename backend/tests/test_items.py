@@ -341,3 +341,39 @@ def test_completed_item_must_be_reopened_before_reassigning(client, world, creat
         item_url(item), json={"version": done["version"], "assignee_id": str(world["users"]["collab"].id)}, headers=h
     )
     assert response.status_code == 409 and response.json()["detail"]["code"] == "item_completed"
+
+
+def test_viewer_creates_item_and_pin_in_one_request(client, world, upload_drawing, db):
+    """SRS 4.5.1-4.5.3 / UC2: the drawing viewer's single POST creates the item and its pin together."""
+    url = f"/api/projects/{world['project'].id}/punch-items"
+    power, collab = world["h"]["power"], world["users"]["collab"]
+    drawing = upload_drawing(world["project"].id, world["h"]["admin"], pages=2, name="A-102")
+    pin = {"drawing_id": drawing["id"], "page_number": 2, "x": 0.75, "y": 0.125}
+    body = {
+        "title": "Missing outlet cover",
+        "category": "electrical",
+        "description": "Cover plate missing.",
+        "location": "Room 214",
+        "priority": "high",
+        "due_date": (today() + timedelta(days=3)).isoformat(),
+        "assignee_id": str(collab.id),
+        "pin": pin,
+    }
+    # A page outside the drawing is rejected before an item number is used (BR-12).
+    bad_page = client.post(url, json={**body, "pin": {**pin, "page_number": 3}}, headers=power)
+    assert bad_page.status_code == 422
+    assert client.post(url, json=body, headers=world["h"]["collab"]).status_code == 403  # UC2 alt 1a
+
+    item = client.post(url, json=body, headers=power).json()
+    assert item["item_number"] == 1 and item["status"] == "open"
+    assert item["pin"]["color"] == "#DC2626"
+    assert {k: item["pin"][k] for k in ("drawing_id", "page_number", "x", "y")} == pin
+    assert item["drawing"]["id"] == drawing["id"]
+    viewer_pins = client.get(f"/api/drawings/{drawing['id']}", headers=power).json()["pins"]
+    assert [(p["punch_item_id"], p["item_number"]) for p in viewer_pins] == [(item["id"], 1)]
+
+    created = client.get(item_url(item, "/history"), headers=power).json()[-1]
+    assert created["action"] == "Created"
+    assert created["details"]["values"]["pin"] == pin
+    notes = db.scalars(select(Notification).where(Notification.recipient_id == collab.id)).all()
+    assert [n.type.value for n in notes] == ["assigned"]

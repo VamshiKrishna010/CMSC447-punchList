@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { projectsFor } from './data';
 import { planThumbnail } from './thumbnails';
 import type { CurrentUser, Drawing, ProjectRole } from '../lib/types';
-import { getMockItems, persistMockItemPin } from './items';
+import { getMockItems, persistMockItemPin, setMockDrawingLookup } from './items';
 import { demoDrawingPdf, restoreDemoDrawings, storeDemoDrawing } from './drawingStorage';
 import { projectPermissions } from '../lib/permissions';
 import { PIN_STATUSES } from '../features/drawings/viewerModel';
@@ -53,6 +53,7 @@ function seed() {
 }
 seed();
 export const resetDrawingState = seed;
+setMockDrawingLookup((id) => drawings.get(id));
 
 const roleOf = (userId: string, projectId: string): ProjectRole | undefined =>
   projectsFor(userId).find((project) => project.id === projectId)?.my_role;

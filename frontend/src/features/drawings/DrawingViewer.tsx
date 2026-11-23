@@ -13,6 +13,7 @@ import { DrawingToolbar } from './DrawingToolbar';
 import { PinLegend, PinMarker } from './PinMarker';
 import { PinDetails } from './PinDetails';
 import { PinPlacementDialog } from './PinPlacementDialog';
+import { CreateItemPanel } from './CreateItemPanel';
 import { drawingPoint, fitScale, isDrag } from './viewerModel';
 import type { Point, Size } from './viewerModel';
 import './viewer.css';
@@ -104,6 +105,8 @@ function DrawingWorkspace({
   const [sourceUrl, setSourceUrl] = useState(drawing.file_url);
   const [attempt, setAttempt] = useState(0);
   const [placing, setPlacing] = useState(false);
+  // 'create' places a pin for a new item (SRS 4.5.1); 'link' places or moves a pin for an existing one.
+  const [mode, setMode] = useState<'create' | 'link'>('link');
   const [movingItem, setMovingItem] = useState<string>();
   const [draft, setDraft] = useState<{ point: Point; page: number } | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
@@ -196,7 +199,9 @@ function DrawingWorkspace({
         y: (0.5 - target.pin.y) * contentSize.height * scale,
       });
   }, [focusPin, linked, ready, contentSize, scale]);
-  const selected = visible.find(({ pin }) => pin.id === selectedId);
+  const creating = placing && mode === 'create' && canPlace;
+  const createDraft = creating ? draft : null;
+  const selected = createDraft ? undefined : visible.find(({ pin }) => pin.id === selectedId);
   const assignees = new Map(
     linked.flatMap(({ item }) =>
       item.assignee ? [[item.assignee.id, item.assignee.name] as const] : [],
@@ -217,7 +222,8 @@ function DrawingWorkspace({
     setPage(value);
     setSelectedId(undefined);
     setReady(false);
-    cancel();
+    // A new item's form and temporary pin survive page changes; tapping the new page moves the pin.
+    if (!creating) cancel();
     fit();
   };
   const worldStyle = {
@@ -244,12 +250,22 @@ function DrawingWorkspace({
         page={page}
         pageCount={pageCount}
         setPage={changePage}
-        placing={placing}
+        placing={placing && mode === 'link'}
         canPlace={canPlace}
         setPlacing={(value) => {
+          setMode('link');
           setPlacing(value);
           setMovingItem(undefined);
           setDraft(null);
+        }}
+        adding={creating}
+        setAdding={(value) => {
+          setMode('create');
+          setPlacing(value);
+          setMovingItem(undefined);
+          setDraft(null);
+          setSelectedId(undefined);
+          if (!value) viewport.current?.focus();
         }}
       />
       {notice && (
@@ -320,7 +336,16 @@ function DrawingWorkspace({
           available yet.
         </p>
       </div>
-      {placing && canPlace && (
+      {creating && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 border-y border-rule bg-navigation-wash px-4 py-2 text-navigation"
+        >
+          <p>Tap the location of the issue.</p>
+          <Button onClick={cancel}>Cancel</Button>
+        </div>
+      )}
+      {placing && mode === 'link' && canPlace && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 border-y border-rule bg-navigation-wash px-4 py-2 text-navigation"
@@ -339,7 +364,7 @@ function DrawingWorkspace({
           </Button>
         </div>
       )}
-      <div className={`drawing-workspace ${selected ? 'has-details' : ''}`}>
+      <div className={`drawing-workspace ${selected || createDraft ? 'has-details' : ''}`}>
         <div
           ref={viewport}
           role="region"
@@ -480,6 +505,8 @@ function DrawingWorkspace({
                 title={item.title}
                 selected={selectedId === pin.id}
                 onSelect={() => {
+                  // Keep an unsaved new item's form; Cancel it first to open another pin.
+                  if (createDraft) return;
                   setSelectedId(pin.id);
                   setFocusPin(undefined);
                   setPlacing(false);
@@ -520,9 +547,27 @@ function DrawingWorkspace({
               setNotice('Pin removed. The punch item has been kept.');
             }}
             onMove={() => {
+              setMode('link');
               setMovingItem(selected.item.id);
               setPlacing(true);
               viewport.current?.focus();
+            }}
+          />
+        )}
+        {createDraft && (
+          <CreateItemPanel
+            project={project}
+            drawing={drawing}
+            draft={createDraft}
+            onCancel={cancel}
+            onSaved={(item) => {
+              if (createDraft.page !== page) {
+                setPage(createDraft.page);
+                setReady(false);
+              }
+              setSelectedId(item.pin?.id);
+              setNotice(`Punch item #${item.item_number} created.`);
+              cancel();
             }}
           />
         )}
@@ -531,7 +576,7 @@ function DrawingWorkspace({
         {visible.length} permitted pins on page {page}. Drag to pan. Keyboard: arrow keys to pan,
         +/− to zoom, Home to fit.
       </p>
-      {draft && canPlace && (
+      {draft && canPlace && mode === 'link' && (
         <PinPlacementDialog
           project={project}
           drawing={drawing}
