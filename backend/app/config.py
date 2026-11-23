@@ -4,10 +4,19 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+DEFAULT_JWT_SECRET = "dev-only-change-me-dev-only-change-me"
+# Placeholder values from the repo that must never sign tokens in production (SRS 8.1.7).
+INSECURE_JWT_SECRETS = frozenset(
+    {
+        DEFAULT_JWT_SECRET,
+        "change-me-to-a-long-random-string-at-least-32-chars",  # backend/.env.example
+    }
+)
 
 
 class Settings(BaseSettings):
@@ -15,7 +24,7 @@ class Settings(BaseSettings):
 
     environment: str = "development"
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'punchlist.db').as_posix()}"
-    jwt_secret: str = Field(default="dev-only-change-me-dev-only-change-me", min_length=32)
+    jwt_secret: str = Field(default=DEFAULT_JWT_SECRET, min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_seconds: int = 900  # SRS 4.1.3: 15 minutes
     refresh_token_days: int = 7  # SRS 4.1.3: 7 days
@@ -56,6 +65,21 @@ class Settings(BaseSettings):
     enable_scheduler: bool = True
     email_interval_seconds: int = 30
     scheduler_interval_seconds: int = 300
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() in {"production", "prod"}
+
+    @model_validator(mode="after")
+    def _require_real_jwt_secret_in_production(self) -> "Settings":
+        """Refuse to start in production with a JWT secret anyone can read in this repo (SRS 8.1.7)."""
+        if self.is_production and self.jwt_secret in INSECURE_JWT_SECRETS:
+            raise ValueError(
+                "JWT_SECRET is set to a default or example value, which is not allowed when ENVIRONMENT=production. "
+                "Set JWT_SECRET to a long random string, for example the output of: "
+                'python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            )
+        return self
 
     @property
     def tz(self) -> ZoneInfo:

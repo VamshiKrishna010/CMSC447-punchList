@@ -520,7 +520,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reset", action="store_true", help="drop all tables first")
     args = parser.parse_args()
-    if get_settings().environment == "production":
+    if get_settings().is_production:
         raise SystemExit("Refusing to seed a production environment.")
     migrate(reset=args.reset)
     with SessionLocal() as db:
