@@ -3,7 +3,7 @@
 import uuid
 
 from fastapi import APIRouter
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from ..deps import DB, CurrentUser, drawing_context, item_context, project_context
@@ -27,6 +27,7 @@ from ..schemas import (
     MarkupIn,
     MarkupOut,
     MarkupPatch,
+    PinLinkIn,
     PinMoveIn,
     PinOut,
     UploadUrlIn,
@@ -61,7 +62,7 @@ def _drawing_out(db: Session, drawing: Drawing, counts: dict | None = None) -> D
     )
 
 
-def _item_counts(db: Session, drawing_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+def _item_counts(db: Session, drawing_ids: list[uuid.UUID], member_id=None) -> dict[uuid.UUID, int]:
     if not drawing_ids:
         return {}
     return dict(
@@ -69,6 +70,7 @@ def _item_counts(db: Session, drawing_ids: list[uuid.UUID]) -> dict[uuid.UUID, i
             select(DrawingPin.drawing_id, func.count())
             .join(PunchItem, PunchItem.pin_id == DrawingPin.id)
             .where(DrawingPin.drawing_id.in_(drawing_ids), PunchItem.is_voided.is_(False))
+            .where(PunchItem.assigned_to == member_id if member_id else True)
             .group_by(DrawingPin.drawing_id)
         ).all()
     )
@@ -149,28 +151,33 @@ def list_drawings(project_id: uuid.UUID, user: CurrentUser, db: DB, include_arch
     drawings = db.scalars(
         query.order_by(Drawing.sheet_number.is_(None), Drawing.sheet_number, Drawing.drawing_name)
     ).all()
-    counts = _item_counts(db, [drawing.id for drawing in drawings])
+    counts = _item_counts(
+        db, [drawing.id for drawing in drawings], ctx.member.id if ctx.role == RoleKey.collaborator else None
+    )
     return [_drawing_out(db, drawing, counts) for drawing in drawings]
 
 
-def drawing_pins(db: Session, drawing_id: uuid.UUID, include_voided: bool = False) -> list[PinOut]:
+def drawing_pins(db: Session, drawing_id: uuid.UUID, include_voided: bool = False, member_id=None) -> list[PinOut]:
     query = (
         select(PunchItem).join(DrawingPin, PunchItem.pin_id == DrawingPin.id).where(DrawingPin.drawing_id == drawing_id)
     )
     if not include_voided:
         query = query.where(PunchItem.is_voided.is_(False))
+    if member_id:
+        query = query.where(PunchItem.assigned_to == member_id)
     return [pin_out(item, item.pin) for item in db.scalars(query.order_by(PunchItem.item_number)).unique()]
 
 
 @router.get("/drawings/{drawing_id}", response_model=DrawingDetailOut)
 def get_drawing(drawing_id: uuid.UUID, user: CurrentUser, db: DB):
     """Viewer payload: a short-lived file URL plus every pin with its status color."""
-    _, drawing = drawing_context(db, user, drawing_id)
-    base = _drawing_out(db, drawing)
+    ctx, drawing = drawing_context(db, user, drawing_id)
+    member_id = ctx.member.id if ctx.role == RoleKey.collaborator else None
+    base = _drawing_out(db, drawing, _item_counts(db, [drawing.id], member_id))
     return DrawingDetailOut(
         **base.model_dump(),
         file_url=get_storage().presign_get(drawing.file_path),
-        pins=drawing_pins(db, drawing.id),
+        pins=drawing_pins(db, drawing.id, member_id=member_id),
     )
 
 
@@ -231,6 +238,94 @@ def delete_drawing(drawing_id: uuid.UUID, user: CurrentUser, db: DB):
 # ----- Pins -------------------------------------------------------------------------------
 
 
+@router.post("/drawings/{drawing_id}/pins", response_model=PinOut, status_code=201)
+def link_pin(drawing_id: uuid.UUID, body: PinLinkIn, user: CurrentUser, db: DB):
+    ctx, drawing = drawing_context(db, user, drawing_id)
+    ctx.require(Perm.item_create)
+    ctx.require_writable()
+    if drawing.is_archived:
+        raise ApiError(409, "drawing_archived", "This drawing is archived.")
+    item = db.scalar(select(PunchItem).where(PunchItem.id == body.punch_item_id).with_for_update(of=PunchItem))
+    if not item or item.project_id != drawing.project_id or item.is_voided:
+        raise ApiError(422, "pin_item_project", "Choose an active punch item in this project.")
+    if body.page_number > drawing.page_count:
+        raise ApiError(422, "validation", "Choose a page in this drawing.")
+    if item.pin:
+        pin = item.pin
+        if (
+            pin.drawing_id == drawing.id
+            and pin.page_number == body.page_number
+            and abs(float(pin.x_position) - body.x) < 0.000001
+            and abs(float(pin.y_position) - body.y) < 0.000001
+        ):
+            return pin_out(item, pin)  # A retry after a lost response is idempotent.
+        raise ApiError(409, "pin_exists", "Remove the existing pin before linking another location.")
+    pin = DrawingPin(drawing_id=drawing.id, page_number=body.page_number, x_position=body.x, y_position=body.y)
+    db.add(pin)
+    db.flush()
+    changed = db.execute(
+        update(PunchItem)
+        .where(PunchItem.id == item.id, PunchItem.pin_id.is_(None))
+        .values(pin_id=pin.id, version=PunchItem.version + 1, updated_at=utcnow())
+    )
+    if not changed.rowcount:
+        db.rollback()
+        raise ApiError(409, "pin_exists", "This item already has a pin.")
+    item.pin = pin
+    activity.log(
+        db,
+        project_id=ctx.project.id,
+        item_id=item.id,
+        action=Action.edited,
+        actor=ctx.member,
+        details={
+            "operation": "pin_linked",
+            "pin_id": pin.id,
+            "drawing_id": drawing.id,
+            "page_number": body.page_number,
+            "x": body.x,
+            "y": body.y,
+        },
+    )
+    ctx.project.updated_at = utcnow()
+    db.commit()
+    return pin_out(item, pin)
+
+
+@router.delete("/pins/{pin_id}", status_code=204)
+def remove_pin(pin_id: uuid.UUID, user: CurrentUser, db: DB):
+    item = db.scalar(select(PunchItem).where(PunchItem.pin_id == pin_id).with_for_update(of=PunchItem))
+    if not item:
+        raise not_found("pin")
+    ctx, item = item_context(db, user, item.id)
+    ctx.require(Perm.item_create)
+    ctx.require_writable()
+    pin = item.pin
+    if pin.drawing.is_archived or item.is_voided:
+        raise ApiError(409, "drawing_archived", "The pin is read-only.")
+    activity.log(
+        db,
+        project_id=item.project_id,
+        item_id=item.id,
+        action=Action.edited,
+        actor=ctx.member,
+        details={
+            "operation": "pin_removed",
+            "pin_id": pin.id,
+            "drawing_id": pin.drawing_id,
+            "page_number": pin.page_number,
+            "x": float(pin.x_position),
+            "y": float(pin.y_position),
+        },
+    )
+    item.pin = None
+    item.version += 1
+    item.updated_at = ctx.project.updated_at = utcnow()
+    db.flush()
+    db.delete(pin)
+    db.commit()
+
+
 @router.patch("/pins/{pin_id}", response_model=PinOut)
 def move_pin(pin_id: uuid.UUID, body: PinMoveIn, user: CurrentUser, db: DB):
     """Power Collaborators and Admins drag pins; the move is logged (SRS 4.5.6)."""
@@ -241,6 +336,8 @@ def move_pin(pin_id: uuid.UUID, body: PinMoveIn, user: CurrentUser, db: DB):
     ctx.require(Perm.item_create)
     ctx.require_writable()
     pin = item.pin
+    if pin.drawing.is_archived or item.is_voided:
+        raise ApiError(409, "drawing_archived", "The pin is read-only.")
     page = body.page_number or pin.page_number
     if page > pin.drawing.page_count:
         raise ApiError(422, "validation", f"Page must be between 1 and {pin.drawing.page_count}.")
@@ -256,6 +353,7 @@ def move_pin(pin_id: uuid.UUID, body: PinMoveIn, user: CurrentUser, db: DB):
     )
     item.version += 1
     item.updated_at = utcnow()
+    ctx.project.updated_at = utcnow()
     db.commit()
     return pin_out(item, pin)
 

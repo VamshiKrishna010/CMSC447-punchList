@@ -115,7 +115,7 @@ def _item_row(item: PunchItem) -> list:
     return [
         item.item_number,
         item.title,
-        item.pin.drawing.drawing_name,
+        item.pin.drawing.drawing_name if item.pin else "Unpinned",
         item.location or "",
         CATEGORY_LABEL[item.category.value],
         item.priority.value.capitalize(),
@@ -460,7 +460,7 @@ def drawing_pdf(
         number = index + 1
         box = page.mediabox
         width, height = float(box.width), float(box.height)
-        page_items = [item for item in items if item.pin.page_number == number]
+        page_items = [item for item in items if item.pin and item.pin.page_number == number]
         page_markups = [m for m in markups if m.page_number == number]
         if not page_items and not page_markups:
             continue

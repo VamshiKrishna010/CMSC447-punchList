@@ -72,10 +72,12 @@ docker compose down -v   # remove the container and DELETE all data; then repeat
 
 ## Checks
 
+Drawing pin placement uses migration `0002`: existing items may be unpinned, linked through `POST /drawings/{id}/pins`, moved through the existing PATCH route, and unlinked through `DELETE /pins/{id}` without deleting work or history. Apply `.venv/bin/alembic upgrade head` (Windows: `.venv\Scripts\alembic upgrade head`) before starting an existing installation; do not reset its database. One active pin per item remains the supported model. See `frontend/src/features/drawings/README.md` for contracts and verification.
+
 macOS/Linux:
 
 ```bash
-.venv/bin/python -m pytest              # 121 tests on in-memory SQLite; no Docker needed
+.venv/bin/python -m pytest              # 127 tests on in-memory SQLite; no Docker needed
 .venv/bin/python -m pytest --cov=app    # 85% coverage (SRS 8.10.2 asks for 70%)
 .venv/bin/ruff check app tests alembic
 .venv/bin/ruff format --check app tests alembic/env.py
@@ -87,7 +89,7 @@ TEST_DATABASE_URL=postgresql+psycopg://punchlist:punchlist@127.0.0.1:5432/punchl
 Windows (PowerShell):
 
 ```powershell
-.venv\Scripts\python -m pytest              # 121 tests on in-memory SQLite; no Docker needed
+.venv\Scripts\python -m pytest              # 127 tests on in-memory SQLite; no Docker needed
 .venv\Scripts\python -m pytest --cov=app    # 85% coverage (SRS 8.10.2 asks for 70%)
 .venv\Scripts\ruff check app tests alembic
 .venv\Scripts\ruff format --check app tests alembic/env.py
@@ -133,5 +135,5 @@ tests/
 
 - Background jobs (exports, emails, reminders) run in-process (FastAPI background tasks plus an asyncio scheduler), not on Celery + Redis (SRS 7.3.5). The job functions in `services/jobs.py` and `services/exports.py` are ready to be wrapped as Celery tasks.
 - The MinIO/S3 storage adapter (`S3Storage`) is written but untested; tests and local runs use `LocalStorage`.
-- The frontend (by design) shows Collaborators only their own items and restricts "close" to Admins. The API follows SRS Table 4.1: Collaborators can read all project items, and an assignee or Power Collaborator can mark an item Completed.
+- Collaborator item reads and drawing pins are restricted to assigned work on the backend as well as the frontend. The existing Completed workflow remains; independently verified Closed and Ready for Review states are not implemented.
 - The workspace flag `is_system_admin` was added so a fresh install can create its first project (SRS gives project creation to Admins, who are per-project).

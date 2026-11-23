@@ -135,6 +135,22 @@ describe('Project access boundaries', () => {
     expect(screen.queryByRole('link', { name: 'Project Members' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Drawings & Pins' })).not.toBeInTheDocument();
   });
+  it.each(['dana', 'priya', 'marcus'] as const)(
+    'shows a Drawings link from Project Overview to every role (%s)',
+    async (userId) => {
+      await renderSignedIn(
+        <Routes>
+          <Route path="/projects/:projectId" element={<ProjectPage />} />
+        </Routes>,
+        userId,
+        '/projects/P1',
+      );
+      expect(await screen.findByRole('link', { name: 'Drawings' })).toHaveAttribute(
+        'href',
+        '/projects/P1/drawings',
+      );
+    },
+  );
   it('allows power-collaborator reports only with the server read grant', async () => {
     await renderSignedIn(<Sidebar />, 'priya', '/projects/P2');
     expect(await screen.findByRole('link', { name: 'Reports' })).toBeInTheDocument();

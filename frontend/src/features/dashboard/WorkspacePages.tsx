@@ -1,42 +1,27 @@
 import { useSearchParams, useParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { PageHeader } from '../../components/PageHeader';
-import { Button } from '../../components/Button';
 import { ErrorState } from '../../components/ErrorState';
 import { useAuth } from '../auth/AuthContext';
 import { NotificationList } from '../shell/NotificationList';
-import { ProjectGrid } from './ProjectGrid';
+import { ProjectOverview } from '../projects/ProjectOverview';
+import { ProjectSettings } from '../projects/ProjectForm';
 import { AssignedRow } from './AssignedRow';
-import { useAssigned, useVisibleProjects } from './api';
+import { useAssigned } from './api';
 import type { ProjectPermission as Permission } from '../../lib/permissions';
 import { useProjectAccess } from '../projects/useProjectAccess';
-import { ProjectActions } from '../projects/ProjectActions';
+
 import { ProjectItemsPage } from '../items/ProjectItemsPage';
 import { ItemDetail } from '../items/ItemDetail';
 import { useItem } from '../items/api';
 import { MembersPage } from '../members/MembersPage';
 import { ReportsPage } from '../reports/ReportsPage';
+import { DrawingsPage } from '../drawings/DrawingsPage';
 import { PlaceholderPage } from '../placeholders/PlaceholderPage';
 import { rememberProject } from './recentProjects';
 
-export function ProjectsPage() {
-  const { user } = useAuth();
-  return (
-    <div className="mx-auto max-w-[1360px] px-4 py-6 sm:px-6">
-      <PageHeader
-        title="My Projects"
-        actions={
-          user?.can_create_projects && (
-            <Button to="/projects/new" variant="primary">
-              New project
-            </Button>
-          )
-        }
-      />
-      <ProjectGrid />
-    </div>
-  );
-}
+export { ProjectsPage } from '../projects/ProjectsPage';
+export { NewProjectPage } from '../projects/ProjectForm';
 
 export function AssignmentsPage({ projectId }: { projectId?: string }) {
   const query = useAssigned();
@@ -129,7 +114,7 @@ export function ProjectPage({
   const { projectId } = useParams();
   const { user } = useAuth();
   const access = useProjectAccess(projectId);
-  const visibleProjects = useVisibleProjects();
+
   const project = access.project;
   useEffect(() => {
     if (user && project) rememberProject(user.id, project.id);
@@ -169,60 +154,11 @@ export function ProjectPage({
   if (section === 'Punch Items') return <ProjectItemsPage project={project} />;
   if (section === 'Project Members') return <MembersPage project={project} />;
   if (section === 'Reports') return <ReportsPage project={project} />;
-  if (description)
+  if (section === 'Drawings & Pins') return <DrawingsPage project={project} />;
+  if (section === 'Project Settings') return <ProjectSettings project={project} />;
+  if (description && section !== 'Project Overview')
     return <PlaceholderPage title={section} description={`${project.name}. ${description}`} />;
-  if (visibleProjects.isPending)
-    return (
-      <p role="status" className="p-6">
-        Loading project summary…
-      </p>
-    );
-  if (visibleProjects.isError)
-    return (
-      <ErrorState message="Couldn't load the project summary." refetch={visibleProjects.refetch} />
-    );
-  const counts = visibleProjects.data.find((item) => item.id === project.id)?.counts;
-  if (!counts)
-    return (
-      <PlaceholderPage
-        title="Project unavailable"
-        description="This project is not available to your account."
-      />
-    );
-  return (
-    <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-6">
-      <PageHeader kicker={project.name} title="Project Overview" />
-      <ProjectActions projectId={project.id} />
-      {!access.permissions.canViewAllItems && (
-        <p className="mb-4 text-graphite">
-          These counts cover your assigned work. Project-wide item totals are restricted.
-        </p>
-      )}
-      <p className="mb-6 text-graphite">
-        {project.location} · {project.is_archived ? 'Archived' : 'Active project'}
-      </p>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          ['Open', counts.open],
-          ['In progress', counts.in_progress],
-          ['Completed', counts.completed],
-          ['Overdue', counts.overdue],
-        ].map(([label, count]) => (
-          <div key={label} className="summary-card">
-            <p className="t-meta text-graphite">{label}</p>
-            <p className="t-h1">{count}</p>
-          </div>
-        ))}
-      </div>
-      <div className="mt-6">
-        <Button
-          to={`/projects/${project.id}/${access.permissions.canViewAllItems ? 'items' : 'my-items'}`}
-        >
-          {access.permissions.canViewAllItems ? 'View punch items' : 'View my assigned items'}
-        </Button>
-      </div>
-    </div>
-  );
+  return <ProjectOverview project={project} />;
 }
 
 export function ProjectItemPage() {
@@ -242,7 +178,11 @@ export function ProjectItemPage() {
     );
   if (access.isError)
     return <ErrorState message="Couldn't verify item access." refetch={access.refetch} />;
-  if (!access.project || (!access.permissions.canViewAllItems && !ownItem))
+  if (
+    !access.project ||
+    (item.data && item.data.project_id !== projectId) ||
+    (!access.permissions.canViewAllItems && !ownItem)
+  )
     return (
       <PlaceholderPage
         title="Item unavailable"
@@ -250,16 +190,4 @@ export function ProjectItemPage() {
       />
     );
   return <ItemDetail project={access.project} itemId={itemId!} />;
-}
-
-export function NewProjectPage() {
-  const { user } = useAuth();
-  return user?.can_create_projects ? (
-    <PlaceholderPage
-      title="New project"
-      description="Project setup will be added in a later sprint."
-    />
-  ) : (
-    <PlaceholderPage title="Access restricted" description="Your account cannot create projects." />
-  );
 }

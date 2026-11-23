@@ -96,7 +96,7 @@ def list_items(
         status=parse_csv(status, ItemStatus),
         category=parse_csv(category, Category),
         priority=parse_csv(priority, Priority),
-        assignee_id=assignee_id,
+        assignee_id=user.id if ctx.role == RoleKey.collaborator else assignee_id,
         unassigned=unassigned,
         drawing_id=drawing_id,
         due_from=due_from,

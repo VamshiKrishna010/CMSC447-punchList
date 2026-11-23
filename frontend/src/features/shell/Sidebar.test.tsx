@@ -33,6 +33,8 @@ describe('Workspace navigation', () => {
     expect(screen.getByRole('link', { name: 'My Assigned Items' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Punch Items' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Project Members' })).not.toBeInTheDocument();
+    // Every role that can view drawings keeps the link, even collaborators (SRS 4.4.3).
+    expect(screen.getByRole('link', { name: 'Drawings & Pins' })).toBeInTheDocument();
   });
   it('blocks direct access to project settings for a collaborator', async () => {
     await renderSignedIn(

@@ -13,6 +13,9 @@ export function ProjectActions({ projectId }: { projectId: string }) {
       <ProjectPermission projectId={projectId} permission="canViewAllItems">
         <Button to={`/projects/${projectId}/items`}>Punch Items</Button>
       </ProjectPermission>
+      <ProjectPermission projectId={projectId} permission="canViewDrawings">
+        <Button to={`/projects/${projectId}/drawings`}>Drawings</Button>
+      </ProjectPermission>
       <ProjectPermission projectId={projectId} permission="canManagePermissions">
         <Button to={`/projects/${projectId}/members`}>Manage Permissions</Button>
       </ProjectPermission>

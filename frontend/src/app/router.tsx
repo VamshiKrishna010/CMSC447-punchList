@@ -10,6 +10,7 @@ import { SetPasswordPage } from '../features/auth/SetPasswordPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { NotFoundPage } from '../features/placeholders/NotFoundPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { DrawingViewerPage } from '../features/drawings/DrawingViewer';
 import {
   ProjectsPage,
   AssignmentsPage,
@@ -64,6 +65,14 @@ export function AppRoutes() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
+          <Route
+            path="/projects/:projectId/drawings/:drawingId"
+            element={
+              <Page title="Drawing viewer">
+                <DrawingViewerPage />
+              </Page>
+            }
+          />
           <Route
             path="/projects/new"
             element={

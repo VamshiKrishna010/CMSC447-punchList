@@ -1,8 +1,9 @@
+import { pinSchema } from '../drawings/viewerModel';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient';
 import { useAuth } from '../auth/AuthContext';
-import type { ItemStatus, ProjectRole } from '../../lib/types';
+import type { ItemStatus, Priority, ProjectRole } from '../../lib/types';
 
 const status = z.enum(['open', 'in_progress', 'completed']);
 const role = z.enum(['admin', 'power_collaborator', 'collaborator']);
@@ -47,7 +48,11 @@ export const itemSchema = z.object({
   version: z.number().int(),
   is_voided: z.boolean(),
   void_reason: z.string().nullable(),
-  drawing: z.object({ id: z.string(), name: z.string() }),
+  pin: pinSchema
+    .pick({ id: true, drawing_id: true, page_number: true, x: true, y: true })
+    .nullable()
+    .optional(),
+  drawing: z.object({ id: z.string(), name: z.string() }).nullable(),
   media_count: z.number().int(),
   comment_count: z.number().int(),
 });
@@ -114,6 +119,36 @@ export function useProjectItems(projectId: string, filters: ItemFilters) {
   });
 }
 
+export type CreateItemBody = {
+  title: string;
+  category: (typeof categories)[number];
+  description: string | null;
+  location?: string | null;
+  priority?: Priority;
+  due_date?: string | null;
+  assignee_id?: string | null; // user id of a project member (BR-06)
+  // SRS 4.5.1: item and pin are created together in one request.
+  pin?: { drawing_id: string; page_number: number; x: number; y: number } | null;
+};
+
+export function useCreateItem(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateItemBody) =>
+      api(
+        `/projects/${projectId}/punch-items`,
+        { method: 'POST', body: JSON.stringify(body) },
+        itemSchema,
+      ),
+    onSuccess: () =>
+      Promise.all(
+        ['items', 'drawing-items', 'drawing', 'drawings', 'pin-item', 'assigned', 'projects'].map(
+          (key) => client.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
+  });
+}
+
 export function useItem(itemId: string | undefined, enabled = true) {
   const { user } = useAuth();
   return useQuery({
@@ -163,6 +198,9 @@ function useItemMutation<T>(itemId: string, request: (body: T) => Promise<unknow
           ['item-history', itemId],
           ['assigned'],
           ['projects'],
+          ['drawing-items'],
+          ['drawing'],
+          ['pin-item'],
         ].map((queryKey) => client.invalidateQueries({ queryKey })),
       ),
   });

@@ -21,11 +21,13 @@ export interface CurrentUser {
 export interface ProjectSummary {
   id: string;
   name: string;
-  description?: string;
+  description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
   location: string | null;
   is_archived: boolean;
   my_role: ProjectRole;
-  access?: { can_view_drawings?: boolean; can_read_reports?: boolean };
+  access?: { can_view_drawings?: boolean; can_read_reports?: boolean; can_upload_drawings?: boolean; can_reposition_pins?: boolean };
   counts: { open: number; in_progress: number; completed: number; overdue: number; total: number };
   thumbnail_url: string | null;
   updated_at: string; // ISO timestamp
@@ -43,7 +45,7 @@ export interface AssignedItem {
   category: Category;
   location: string | null;
   due_date: string | null; // 'YYYY-MM-DD'
-  drawing: { id: string; name: string };
+  drawing: { id: string; name: string } | null;
 }
 
 export type NotificationType =
@@ -118,7 +120,8 @@ export interface PunchItem {
   version: number;
   is_voided: boolean;
   void_reason: string | null;
-  drawing: { id: string; name: string };
+  pin?: { id: string; drawing_id: string; page_number: number; x: number; y: number } | null;
+  drawing: { id: string; name: string } | null;
   media_count: number;
   comment_count: number;
 }
@@ -133,4 +136,18 @@ export interface ProjectMemberInfo {
   role: ProjectRole;
   is_active: boolean;
   invitation_pending: boolean;
+}
+
+export interface Drawing {
+  id: string;
+  project_id: string;
+  name: string;
+  sheet_number: string | null;
+  page_count: number;
+  file_size_bytes: number;
+  upload_date: string; // ISO timestamp
+  uploaded_by: string;
+  is_archived: boolean;
+  thumbnail_url: string | null;
+  item_count: number;
 }

@@ -118,6 +118,8 @@ def test_frontend_contract_shapes(client, world, create_item):
     )
     project = client.get("/api/projects", headers=h).json()[0]
     assert set(project) == {
+        "start_date",
+        "end_date",
         "id",
         "name",
         "description",
