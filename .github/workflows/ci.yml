@@ -81,3 +81,26 @@ jobs:
         run: npm run build
       - name: Tests (Vitest)
         run: npm run test:run
+
+  docker:
+    name: Docker images and deploy config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate deploy/docker-compose.yml
+        env:
+          JWT_SECRET: ci-placeholder-secret-not-used-anywhere-0123456789
+          POSTGRES_PASSWORD: ci-placeholder
+          APP_BASE_URL: https://punchlist.example.edu
+        run: docker compose -f deploy/docker-compose.yml config --quiet
+      - name: Build API image
+        run: docker build -t punchlist-api backend
+      - name: Build web image
+        run: docker build -t punchlist-web frontend
+      - name: API refuses to start in production with the default JWT secret
+        run: |
+          if docker run --rm -e ENVIRONMENT=production -e JWT_SECRET=dev-only-change-me-dev-only-change-me \
+              -e DATABASE_URL=sqlite:// punchlist-api python -c "import app.main"; then
+            echo "The API started with the default JWT secret in production" >&2
+            exit 1
+          fi

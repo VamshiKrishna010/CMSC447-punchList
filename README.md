@@ -73,7 +73,7 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 - [ ] Frontend test `ItemsPages.test.tsx > lets a manager reassign to a project member` fails; debug the assignment save in mock mode (`src/mocks/items.ts`) or the `AssignPanel` in `ItemDetail.tsx`.
 - [ ] Re-run the full frontend suite (`npm run test:run`). The reports-page test was fixed but not re-run.
 - [ ] Frontend tests are timing-flaky when run in parallel on a loaded machine (MSW delay vs. the 1 s `findBy` timeout); they pass with `npx vitest run --maxWorkers=1`. Consider a longer `asyncUtilTimeout`.
-- [ ] `npx prettier --check .` reports formatting drift in ~38 pre-existing frontend files; run `npm run format` in its own commit.
+- [x] Formatting drift fixed: `ruff format --check` and `npx prettier --check .` pass, and CI enforces both.
 - [ ] The root README previously linked `README copy.md`, but `* copy.*` in `.gitignore` keeps the build spec out of git. Rename it (for example `docs/frontend-build-spec.md`) if the team wants it in the repo.
 
 ### Still to build
@@ -86,8 +86,10 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 - [ ] Photo/video upload UI on items (SRS 4.6), markup tools (4.7), board view (4.11.6), @mention picker, comment editing, void action.
 - [ ] Annotated drawing export button in the viewer (API supports `kind: drawing_pdf`).
 - [ ] Settings page: wire profile name, password change, and email notification switches to `PATCH /me`, `POST /me/password`, and `/me/notification-preferences`.
-- [ ] Add MinIO and the API to Docker Compose (SRS 2.3.2, 11; PostgreSQL is done), then test `S3Storage` against MinIO.
+- [x] Production deployment with Docker: PostgreSQL, the API and the web app behind Caddy with automatic HTTPS. See [deploy/README.md](deploy/README.md) (SRS 2.3.2).
+- [ ] Add MinIO to the deploy stack (SRS 11), then test `S3Storage` against MinIO. Files use local storage on a Docker volume for now.
 - [ ] Move background jobs to Celery + Redis (SRS 7.3.5), or record the in-process scheduler as an accepted deviation.
 - [ ] Drawing revisions (SRS 4.4.7, Could) and the 2-minute video length check (needs ffprobe).
-- [ ] GitHub Actions CI running backend pytest/ruff and frontend build/test/lint on every PR (SRS 8.10.1).
+- [x] GitHub Actions CI (`.github/workflows/ci.yml`) on every PR: backend ruff + pytest on SQLite and PostgreSQL, frontend Prettier + ESLint + build + Vitest, and Docker image builds (SRS 8.10.1).
+- [x] The API refuses to start with `ENVIRONMENT=production` and a default or example `JWT_SECRET` (SRS 8.1.7).
 - [ ] Team decision: the frontend limits Collaborators to their own items and "close" to Admins, while the API follows SRS Table 4.1. Align one way or the other.
