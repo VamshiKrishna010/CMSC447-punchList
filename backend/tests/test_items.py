@@ -30,7 +30,7 @@ def test_create_item_numbers_sequentially_and_never_reuses(client, world, create
     first = create_item(p.id, d["id"], h)
     second = create_item(p.id, d["id"], h)
     assert (first["item_number"], second["item_number"]) == (1, 2)
-    assert first["status"] == "open" and first["pin"]["color"] == "#D62828"
+    assert first["status"] == "open" and first["pin"]["color"] == "#DC2626"
     assert first["priority"] == "medium"  # default (SRS 4.5.2)
     client.post(item_url(second, "/void"), json={"reason": "Duplicate"}, headers=h)
     assert create_item(p.id, d["id"], h)["item_number"] == 3  # BR-12
@@ -53,10 +53,22 @@ def test_required_fields(client, world, body, field):
     assert any(field in error["loc"] for error in response.json()["detail"]["errors"])
 
 
-def test_pin_location_is_required_and_bounded(client, world):
+@pytest.mark.parametrize("pin", [{}, {"pin": None}])
+def test_create_without_a_pin_is_rejected(client, world, pin):
+    """BR-01 / BR-02: every item is created with its one pin."""
+    url = f"/api/projects/{world['project'].id}/punch-items"
+    response = client.post(url, json={"title": "t", "category": "other", **pin}, headers=world["h"]["admin"])
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "validation"
+    assert any(error["loc"] == ["body", "pin"] for error in detail["errors"])
+    listed = client.get(url, headers=world["h"]["admin"]).json()
+    assert listed["total"] == 0
+
+
+def test_pin_location_is_bounded(client, world):
     url = f"/api/projects/{world['project'].id}/punch-items"
     h = world["h"]["admin"]
-    assert client.post(url, json={"title": "t", "category": "other"}, headers=h).status_code == 422
     out_of_page = {"title": "t", "category": "other", "pin": {"drawing_id": world["drawing"]["id"], "x": 1.2, "y": 0}}
     assert client.post(url, json=out_of_page, headers=h).status_code == 422
     bad_page = {
@@ -102,11 +114,11 @@ def test_status_workflow_and_completion(client, world, create_item):
     assert status(client, item, "completed", {**h}, version=item["version"]).status_code == 200  # open -> completed
     item = create_item(world["project"].id, world["drawing"]["id"], h)
     started = status(client, item, "in_progress", h).json()
-    assert started["pin"]["color"] == "#F76707"
+    assert started["pin"]["color"] == "#EAB308"
     back = status(client, started, "open", h)  # in progress -> open is not a valid move
     assert back.status_code == 422 and back.json()["detail"]["code"] == "invalid_transition"
     done = status(client, started, "completed", h, note="Replaced trap").json()
-    assert done["status"] == "completed" and done["completed_at"] and done["pin"]["color"] == "#1E7B34"
+    assert done["status"] == "completed" and done["completed_at"] and done["pin"]["color"] == "#16A34A"
     comments = client.get(item_url(item, "/comments"), headers=h).json()
     assert comments[-1]["body"] == "Completion note: Replaced trap"
 
@@ -129,7 +141,7 @@ def test_collaborator_updates_only_items_assigned_to_them(client, world, create_
     mine = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=collab_id)
     other = create_item(world["project"].id, world["drawing"]["id"], admin)
     assert status(client, mine, "in_progress", world["h"]["collab"]).status_code == 200
-    assert status(client, other, "in_progress", world["h"]["collab"]).status_code == 403
+    assert status(client, other, "in_progress", world["h"]["collab"]).status_code == 404
     done = status(client, {**mine, "version": mine["version"] + 1}, "completed", world["h"]["collab"]).json()
     assert status(client, done, "open", world["h"]["collab"], reason="x").status_code == 403  # cannot reopen
 
@@ -341,3 +353,39 @@ def test_completed_item_must_be_reopened_before_reassigning(client, world, creat
         item_url(item), json={"version": done["version"], "assignee_id": str(world["users"]["collab"].id)}, headers=h
     )
     assert response.status_code == 409 and response.json()["detail"]["code"] == "item_completed"
+
+
+def test_viewer_creates_item_and_pin_in_one_request(client, world, upload_drawing, db):
+    """SRS 4.5.1-4.5.3 / UC2: the drawing viewer's single POST creates the item and its pin together."""
+    url = f"/api/projects/{world['project'].id}/punch-items"
+    power, collab = world["h"]["power"], world["users"]["collab"]
+    drawing = upload_drawing(world["project"].id, world["h"]["admin"], pages=2, name="A-102")
+    pin = {"drawing_id": drawing["id"], "page_number": 2, "x": 0.75, "y": 0.125}
+    body = {
+        "title": "Missing outlet cover",
+        "category": "electrical",
+        "description": "Cover plate missing.",
+        "location": "Room 214",
+        "priority": "high",
+        "due_date": (today() + timedelta(days=3)).isoformat(),
+        "assignee_id": str(collab.id),
+        "pin": pin,
+    }
+    # A page outside the drawing is rejected before an item number is used (BR-12).
+    bad_page = client.post(url, json={**body, "pin": {**pin, "page_number": 3}}, headers=power)
+    assert bad_page.status_code == 422
+    assert client.post(url, json=body, headers=world["h"]["collab"]).status_code == 403  # UC2 alt 1a
+
+    item = client.post(url, json=body, headers=power).json()
+    assert item["item_number"] == 1 and item["status"] == "open"
+    assert item["pin"]["color"] == "#DC2626"
+    assert {k: item["pin"][k] for k in ("drawing_id", "page_number", "x", "y")} == pin
+    assert item["drawing"]["id"] == drawing["id"]
+    viewer_pins = client.get(f"/api/drawings/{drawing['id']}", headers=power).json()["pins"]
+    assert [(p["punch_item_id"], p["item_number"]) for p in viewer_pins] == [(item["id"], 1)]
+
+    created = client.get(item_url(item, "/history"), headers=power).json()[-1]
+    assert created["action"] == "Created"
+    assert created["details"]["values"]["pin"] == pin
+    notes = db.scalars(select(Notification).where(Notification.recipient_id == collab.id)).all()
+    assert [n.type.value for n in notes] == ["assigned"]

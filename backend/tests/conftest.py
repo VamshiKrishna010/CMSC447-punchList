@@ -47,7 +47,7 @@ PASSWORD_HASH = hash_password(PASSWORD)
 def run_migrations(engine) -> None:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.attributes["configure_logger"] = False
-    with engine.begin() as connection:
+    with engine.connect() as connection:
         config.attributes["connection"] = connection
         command.upgrade(config, "head")
 

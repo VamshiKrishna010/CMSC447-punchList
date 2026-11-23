@@ -1,0 +1,67 @@
+# Production-style stack: PostgreSQL, the API, and Caddy serving the web app (SRS 2.3.2).
+# Usage (from this folder): cp .env.example .env, fill it in, then: docker compose up -d --build
+name: punchlist-prod
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: punchlist
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: punchlist
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U punchlist -d punchlist"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ../backend
+    image: punchlist-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URL: postgresql+psycopg://punchlist:${POSTGRES_PASSWORD}@postgres:5432/punchlist
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in deploy/.env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL in deploy/.env}
+      CORS_ORIGINS: '["${APP_BASE_URL}"]'
+      REPORTING_TIMEZONE: ${REPORTING_TIMEZONE:-America/New_York}
+      STORAGE_BACKEND: local
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-PunchList <no-reply@punchlist.local>}
+    volumes:
+      - storage:/data/storage
+
+  web:
+    build: ../frontend
+    image: punchlist-web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  storage:
+  caddy_data:
+  caddy_config:

@@ -24,10 +24,16 @@ describe('Workspace lists', () => {
     await screen.findByRole('link', {
       name: /ENG first floor lab renovation, Engineering Building/,
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Show archived (1)' }));
     expect(
       screen.queryByRole('link', { name: /RAC locker room closeout/ }),
     ).not.toBeInTheDocument();
     expect(screen.getByText('Showing projects with open punch items.')).toBeInTheDocument();
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Project status' }),
+      'archived',
+    );
+    expect(
+      await screen.findByRole('link', { name: /RAC locker room closeout/ }),
+    ).toBeInTheDocument();
   });
 });

@@ -111,7 +111,7 @@ def add_photo(client, item, headers, data=PNG, content_type="image/png", name="p
 
 def test_media_attach_view_limit_and_remove(client, world, create_item):
     admin, collab = world["h"]["admin"], world["h"]["collab"]
-    item = create_item(world["project"].id, world["drawing"]["id"], admin)
+    item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=str(world["users"]["collab"].id))
     added = add_photo(client, item, collab)
     assert added.status_code == 201 and added.json()["uploaded_by"]["name"] == "Cal Collab"
     assert client.get(added.json()["url"]).content == PNG
@@ -170,11 +170,23 @@ def test_markups_vector_ratio_and_ownership(client, world):
     assert client.delete(f"/api/markups/{markup_id}", headers=world["h"]["admin"]).status_code == 204
 
 
-def test_drawing_with_items_can_only_be_archived(client, world, create_item):
+def test_drawing_with_items_can_only_be_archived(client, world, create_item, upload_drawing):
+    """BR-09: a drawing that has punch items can never be permanently deleted."""
     h = world["h"]["admin"]
-    create_item(world["project"].id, world["drawing"]["id"], h)
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
     blocked = client.delete(f"/api/drawings/{world['drawing']['id']}", headers=h)
     assert blocked.status_code == 409 and blocked.json()["detail"]["code"] == "drawing_has_items"
+    # Items can't lose their pin (BR-01), so the drawing can't be emptied out and then deleted.
+    unpin = client.delete(f"/api/pins/{item['pin']['id']}", headers=h)
+    assert unpin.status_code == 409 and unpin.json()["detail"]["code"] == "pin_required"
+    assert (
+        client.post(f"/api/punch-items/{item['id']}/void", json={"reason": "Duplicate"}, headers=h).status_code == 200
+    )
+    again = client.delete(f"/api/drawings/{world['drawing']['id']}", headers=h)
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "drawing_has_items"
+    assert client.get(f"/api/punch-items/{item['id']}", headers=h).json()["pin"]["id"] == item["pin"]["id"]
+    empty = upload_drawing(world["project"].id, h, name="Unused sheet")
+    assert client.delete(f"/api/drawings/{empty['id']}", headers=h).status_code == 204
     archived = client.patch(f"/api/drawings/{world['drawing']['id']}", json={"is_archived": True}, headers=h)
     assert archived.json()["is_archived"] is True
     assert client.get(f"/api/projects/{world['project'].id}/drawings", headers=h).json() == []

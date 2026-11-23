@@ -250,6 +250,8 @@ class Role(Base):
 
 
 class Project(Base):
+    start_date: Mapped[date | None] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
     __tablename__ = "project"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
@@ -338,7 +340,7 @@ class PunchItem(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("project.id"), index=True)
-    pin_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drawing_pin.id"), unique=True)
+    pin_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("drawing_pin.id"), unique=True)  # BR-01
     item_number: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(Text)

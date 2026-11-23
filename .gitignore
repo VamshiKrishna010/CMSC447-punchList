@@ -25,6 +25,7 @@
 !/LICENSE
 !/.github/
 !/docker-compose.yml
+!/deploy/
 
 # ---------------------------------------------------------------------
 # 3. frontend/ allowlist (deny all inside, then allow known paths)
@@ -50,6 +51,8 @@
 !/frontend/.env.example
 !/frontend/.env.development
 !/frontend/.env.api
+!/frontend/Dockerfile
+!/frontend/.dockerignore
 
 # ---------------------------------------------------------------------
 # 3b. backend/ allowlist (FastAPI). The venv, local DB, storage, and .env stay out.
@@ -66,6 +69,8 @@
 !/backend/requirements-dev.txt
 !/backend/README.md
 !/backend/.env.example
+!/backend/Dockerfile
+!/backend/.dockerignore
 
 # ---------------------------------------------------------------------
 # 4. Deny rules applied everywhere, including inside allowed folders
@@ -190,3 +195,4 @@ __pycache__/
 !/frontend/.env.development
 !/frontend/.env.api
 !/backend/.env.example
+!/deploy/.env.example

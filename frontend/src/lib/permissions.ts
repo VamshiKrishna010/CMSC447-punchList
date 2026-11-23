@@ -40,7 +40,7 @@ export const ROLE_PERMISSIONS = {
   collaborator: { canViewAllItems: false, canCreateItems: false, canAssignItems: false, canUpdateAllItems: false, canCloseItems: false, canManagePermissions: false, canViewMembers: false },
 } as const;
 
-type Membership = Pick<ProjectSummary, 'id' | 'my_role' | 'access'>;
+type Membership = Pick<ProjectSummary, 'id' | 'my_role' | 'access'> & Partial<Pick<ProjectSummary, 'is_archived'>>;
 export type ItemAccess = { project_id: string; assignee_id?: string | null };
 const roleAllows = (project: Membership | undefined, capability: keyof typeof ROLE_PERMISSIONS.admin) => !!project && ROLE_PERMISSIONS[project.my_role][capability];
 export const canViewAllItems = (project?: Membership) => roleAllows(project, 'canViewAllItems');
@@ -70,6 +70,10 @@ export function projectPermissions(project?: Membership, userId?: string, item?:
     canManagePermissions: canManagePermissions(project),
     canViewMembers: roleAllows(project, 'canViewMembers'),
     canViewDrawings: !!project && (project.my_role !== 'collaborator' || project.access?.can_view_drawings === true),
+    // SRS 4.4.1: only Admins upload, rename, or archive drawings (backend Perm.drawing_manage).
+    canManageDrawings: canManagePermissions(project) || (!!project && project.my_role === 'power_collaborator' && project.access?.can_upload_drawings === true),
+    canPlacePins: canCreateItems(project) && !project?.is_archived,
+    canRepositionPins: canCreateItems(project) && !project?.is_archived && project?.access?.can_reposition_pins !== false,
     canReadReports: !!project && (project.my_role === 'admin' || (project.my_role === 'power_collaborator' && project.access?.can_read_reports === true)),
   };
 }

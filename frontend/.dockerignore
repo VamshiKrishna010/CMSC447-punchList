@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+verification/
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+Dockerfile

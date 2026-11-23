@@ -42,13 +42,9 @@ export function TopBar() {
             </IconButton>
           )}
           <MobileNavigation />
-          <Link
-            to="/"
-            aria-label="PunchList home"
-            className="flex min-h-11 items-center gap-2"
-          >
+          <Link to="/" aria-label="PunchList home" className="flex min-h-11 items-center gap-2">
             <Mark size={22} />
-            <span className="wdth-125 text-lg font-extrabold tracking-[-0.01em] max-[380px]:hidden">
+            <span className="wdth-125 text-lg font-extrabold tracking-[-0.01em] max-[460px]:hidden">
               PunchList
             </span>
           </Link>

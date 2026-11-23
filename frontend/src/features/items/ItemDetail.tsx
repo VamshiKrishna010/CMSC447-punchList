@@ -68,7 +68,7 @@ export function ItemDetail({ project, itemId }: { project: ProjectSummary; itemI
               <Fact label="Priority">{PRIORITY_LABEL[item.priority]}</Fact>
               <Fact label="Category">{CATEGORY_LABEL[item.category]}</Fact>
               <Fact label="Location">{item.location ?? 'Not set'}</Fact>
-              <Fact label="Drawing">{item.drawing.name}</Fact>
+              <Fact label="Drawing">{item.drawing?.name ?? 'No drawing pin'}</Fact>
               <Fact label="Assignee">
                 {item.assignee ? `${item.assignee.name} (${item.assignee.company})` : 'Unassigned'}
               </Fact>
@@ -77,6 +77,7 @@ export function ItemDetail({ project, itemId }: { project: ProjectSummary; itemI
             </dl>
             {item.description && <p className="mt-5 whitespace-pre-line">{item.description}</p>}
             <ItemActions projectId={project.id} item={item} />
+            {item.pin && <ViewOnDrawing project={project} item={item} />}
           </section>
           <AssignPanel project={project} item={item} />
           <Comments item={item} />
@@ -84,6 +85,18 @@ export function ItemDetail({ project, itemId }: { project: ProjectSummary; itemI
         <History itemId={item.id} />
       </div>
     </div>
+  );
+}
+
+function ViewOnDrawing({ project, item }: { project: ProjectSummary; item: PunchItem }) {
+  const access = useProjectAccess(project.id, item);
+  if (!item.pin || !access.permissions.canViewDrawings) return null;
+  return (
+    <Button
+      to={`/projects/${project.id}/drawings/${item.pin.drawing_id}?page=${item.pin.page_number}&pin=${encodeURIComponent(item.pin.id)}`}
+    >
+      View on Drawing
+    </Button>
   );
 }
 

@@ -75,6 +75,7 @@ def _touch(item: PunchItem, project: Project) -> None:
 def create_item(db: Session, ctx: ProjectContext, body: ItemCreateIn) -> PunchItem:
     ctx.require(Perm.item_create)
     ctx.require_writable()
+    # Every item is created together with its one pin (BR-01).
     drawing = db.get(Drawing, body.pin.drawing_id)
     if not drawing or drawing.project_id != ctx.project.id:
         raise ApiError(422, "validation", "Place the pin on a drawing in this project.")
@@ -280,7 +281,8 @@ def change_status(db: Session, ctx: ProjectContext, item: PunchItem, body: Statu
         raise ApiError(422, "reason_required", "Enter a reason for reopening the item.")
 
     item.status = new
-    item.pin.color = STATUS_COLOR[new]
+    if item.pin:
+        item.pin.color = STATUS_COLOR[new]
     item.completed_at = utcnow() if new == ItemStatus.completed else None
     details: dict = {"changes": {"status": [old, new]}}
     comment_body = None

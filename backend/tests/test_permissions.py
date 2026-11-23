@@ -149,6 +149,18 @@ def test_permission_matrix(client, scene, action, role):
     scene["done"] = _completed(client, scene, scene["unassigned"]) if action == "reopen completed item" else None
     call, allowed = ACTIONS[action]
     response = call(client, scene, scene["h"][role])
+    if role == "collab" and action in {
+        "edit item details",
+        "move pin",
+        "assign item",
+        "status of unassigned item",
+        "reopen completed item",
+        "comment",
+        "add photo",
+        "void item",
+    }:
+        assert response.status_code == 404
+        return
     if role in allowed:
         assert response.status_code < 400, f"{role} should be allowed to {action}: {response.text}"
     else:

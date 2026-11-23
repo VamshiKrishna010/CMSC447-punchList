@@ -14,11 +14,11 @@ from datetime import UTC, date, datetime, time, timedelta
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.pdfgen import canvas
-from sqlalchemy import select
+from sqlalchemy import MetaData, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .db import SessionLocal
+from .db import SessionLocal, engine
 from .models import (
     ROLE_IDS,
     STATUS_COLOR,
@@ -512,15 +512,27 @@ def migrate(reset: bool = False) -> None:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.attributes["configure_logger"] = False
     if reset:
-        command.downgrade(config, "base")
+        drop_everything()
     command.upgrade(config, "head")
+
+
+def drop_everything() -> None:
+    """Drop every table directly. Walking the downgrades back to base would stop on data that a
+    migration's downgrade refuses to touch (0002 refuses while unpinned items exist)."""
+    with engine.begin() as connection:
+        if connection.dialect.name == "postgresql":
+            # The append-only history trigger function (0001) outlives its tables.
+            connection.exec_driver_sql("DROP FUNCTION IF EXISTS activity_history_append_only() CASCADE")
+        existing = MetaData()
+        existing.reflect(connection)
+        existing.drop_all(connection)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reset", action="store_true", help="drop all tables first")
     args = parser.parse_args()
-    if get_settings().environment == "production":
+    if get_settings().is_production:
         raise SystemExit("Refusing to seed a production environment.")
     migrate(reset=args.reset)
     with SessionLocal() as db:

@@ -17,6 +17,24 @@ const itemRoute = (
 );
 
 describe('Punch item pages', () => {
+  it.each(['dana', 'priya'])(
+    'sends %s to the Drawings page to add items, since every item needs a pin (BR-01)',
+    async (userId) => {
+      await renderSignedIn(projectRoute('Punch Items'), userId, '/projects/P1/items');
+      const link = await screen.findByRole('link', { name: 'Add Items on a Drawing' });
+      expect(link).toHaveAttribute('href', '/projects/P1/drawings');
+      expect(screen.getByText('Open a drawing and use + Add Item.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create Punch Item' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('does not offer item creation to Collaborators', async () => {
+    await renderSignedIn(projectRoute('Punch Items'), 'marcus', '/projects/P1/items');
+    // Collaborators can't open the project-wide list at all; they work from their assigned items.
+    await screen.findByRole('heading', { name: 'Access restricted', level: 1 });
+    expect(screen.queryByRole('link', { name: 'Add Items on a Drawing' })).not.toBeInTheDocument();
+  });
+
   it('lists project items and filters by status and search', async () => {
     await renderSignedIn(projectRoute('Punch Items'), 'dana', '/projects/P1/items');
     expect(await screen.findByText('Leaking sink trap under lab sink')).toBeInTheDocument();

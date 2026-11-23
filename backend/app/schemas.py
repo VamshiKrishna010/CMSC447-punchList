@@ -153,6 +153,8 @@ class ProjectAccess(BaseModel):
 
 
 class ProjectSummaryOut(BaseModel):
+    start_date: date | None = None
+    end_date: date | None = None
     id: uuid.UUID
     name: str
     description: str | None = None
@@ -166,6 +168,8 @@ class ProjectSummaryOut(BaseModel):
 
 
 class ProjectIn(StrictModel):
+    start_date: date | None = None
+    end_date: date | None = None
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     location: str | None = Field(default=None, max_length=255)
@@ -173,6 +177,8 @@ class ProjectIn(StrictModel):
 
 
 class ProjectPatch(StrictModel):
+    start_date: date | None = None
+    end_date: date | None = None
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     location: str | None = Field(default=None, max_length=255)
@@ -368,7 +374,7 @@ class PersonOut(BaseModel):
 
 
 class ItemCreateIn(StrictModel):
-    """SRS 4.5.2. Title, category, and a pin location are required (BR-02)."""
+    """Title, category, and the pin location are required (BR-01, BR-02)."""
 
     title: str = Field(min_length=1, max_length=100)
     category: Category
@@ -441,8 +447,8 @@ class ItemOut(BaseModel):
     version: int
     is_voided: bool
     void_reason: str | None
-    pin: PinOut
-    drawing: dict
+    pin: PinOut | None
+    drawing: dict | None
     media_count: int
     comment_count: int
 
@@ -470,7 +476,7 @@ class AssignedItemOut(BaseModel):
     category: Category
     location: str | None
     due_date: date | None
-    drawing: dict
+    drawing: dict | None
 
 
 class MediaConfirmIn(StrictModel):

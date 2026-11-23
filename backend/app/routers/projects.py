@@ -75,7 +75,15 @@ def create_project(body: ProjectIn, user: CurrentUser, db: DB):
     """SRS 4.3.1. The creator becomes the project's first Admin (assumption 2.5.4)."""
     if not can_create_projects(db, user):
         raise forbidden("Only Admins can create projects.")
-    project = Project(name=body.name.strip(), description=body.description, location=body.location)
+    if body.start_date and body.end_date and body.end_date < body.start_date:
+        raise ApiError(422, "validation", "Expected end date must be on or after the start date.")
+    project = Project(
+        name=body.name.strip(),
+        description=body.description,
+        location=body.location,
+        start_date=body.start_date,
+        end_date=body.end_date,
+    )
     db.add(project)
     db.flush()
     _set_companies(db, project, body.company_ids)
@@ -102,7 +110,17 @@ def update_project(project_id: uuid.UUID, body: ProjectPatch, user: CurrentUser,
     if ctx.project.is_archived and data:
         ctx.require_writable()
     project = ctx.project
-    before = {"name": project.name, "description": project.description, "location": project.location}
+    start_date = data.get("start_date", project.start_date)
+    end_date = data.get("end_date", project.end_date)
+    if start_date and end_date and end_date < start_date:
+        raise ApiError(422, "validation", "Expected end date must be on or after the start date.")
+    before = {
+        "name": project.name,
+        "description": project.description,
+        "location": project.location,
+        "start_date": project.start_date,
+        "end_date": project.end_date,
+    }
     if "company_ids" in data:
         _set_companies(db, project, data.pop("company_ids") or [])
     for field, value in data.items():

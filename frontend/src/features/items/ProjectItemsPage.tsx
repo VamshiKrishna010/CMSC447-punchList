@@ -9,6 +9,9 @@ import { CATEGORY_LABEL, PRIORITY_LABEL, STATUS_LABEL } from '../../lib/types';
 import type { ProjectSummary } from '../../lib/types';
 import { daysOverdue, dueLabel } from '../../lib/dates';
 import { categories, useProjectItems } from './api';
+import { Button } from '../../components/Button';
+import { projectPermissions } from '../../lib/permissions';
+import '../drawings/viewer.css';
 
 const selectClass = 'min-h-11 rounded-control border border-field bg-paper px-3';
 
@@ -32,7 +35,22 @@ export function ProjectItemsPage({ project }: { project: ProjectSummary }) {
   };
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-6 sm:px-6">
-      <PageHeader kicker={project.name} title="Punch Items" />
+      <PageHeader
+        kicker={project.name}
+        title="Punch Items"
+        actions={
+          // BR-01 / SRS 4.5.1: items are created on a drawing, where they get their pin.
+          projectPermissions(project).canCreateItems &&
+          !project.is_archived && (
+            <div className="grid justify-items-end gap-1">
+              <Button variant="primary" to={`/projects/${project.id}/drawings`}>
+                Add Items on a Drawing
+              </Button>
+              <p className="t-meta text-graphite">Open a drawing and use + Add Item.</p>
+            </div>
+          )
+        }
+      />
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           Search items
@@ -156,7 +174,7 @@ export function ProjectItemsPage({ project }: { project: ProjectSummary }) {
                         )}
                       </div>
                       <p className="t-meta mt-2 truncate text-graphite">
-                        {[item.location, item.drawing.name, item.assignee?.name ?? 'Unassigned']
+                        {[item.location, item.drawing?.name, item.assignee?.name ?? 'Unassigned']
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
