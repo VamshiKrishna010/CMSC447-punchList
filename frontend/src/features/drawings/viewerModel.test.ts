@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { drawingPoint, fitScale, isDrag, PIN_STATUSES } from './viewerModel';
+import {
+  drawingPoint,
+  fitScale,
+  isDrag,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  PIN_STATUSES,
+  zoomIn,
+  zoomOut,
+} from './viewerModel';
 import { validateDrawing } from './prepareDrawing';
 
 describe('Drawing coordinate transforms', () => {
@@ -32,6 +41,17 @@ describe('Drawing coordinate transforms', () => {
     expect(
       fitScale({ width: 320, height: 600 }, { width: 700, height: 1000 }) * 1000,
     ).toBeLessThanOrEqual(600);
+  });
+  it('zooms out to 25% and in to 800%, and stops at both limits (SRS 4.4.4)', () => {
+    expect(MIN_ZOOM).toBe(0.25);
+    let zoom = 1;
+    for (let step = 0; step < 20; step += 1) zoom = zoomOut(zoom);
+    expect(zoom).toBe(0.25);
+    expect(zoomOut(MIN_ZOOM)).toBe(MIN_ZOOM);
+    expect(zoomOut(0.4096)).toBeCloseTo(0.32768, 10);
+    for (let step = 0; step < 40; step += 1) zoom = zoomIn(zoom);
+    expect(zoom).toBe(MAX_ZOOM);
+    expect(zoomIn(MAX_ZOOM)).toBe(MAX_ZOOM);
   });
   it('derives requested status colors and includes text/icons beyond color', () => {
     expect(PIN_STATUSES.in_progress.color).toBe('#EAB308');
