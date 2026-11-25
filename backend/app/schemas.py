@@ -331,7 +331,26 @@ def _ratio_geometry(value: dict) -> dict:
     return value
 
 
-class MarkupIn(StrictModel):
+class _MarkupChecks(StrictModel):
+    """Shared by new markups and edits, so a bad color or width on PATCH is a 422, not a 500."""
+
+    @field_validator("color", check_fields=False)
+    @classmethod
+    def check_color(cls, value: str | None) -> str | None:
+        return None if value is None else _preset_color(value)
+
+    @field_validator("stroke_width", check_fields=False)
+    @classmethod
+    def check_width(cls, value: int | None) -> int | None:
+        return None if value is None else _preset_width(value)
+
+    @field_validator("geometry", check_fields=False)
+    @classmethod
+    def check_geometry(cls, value: dict | None) -> dict | None:
+        return None if value is None else _ratio_geometry(value)
+
+
+class MarkupIn(_MarkupChecks):
     page_number: int = Field(default=1, ge=1)
     punch_item_id: uuid.UUID | None = None
     markup_type: MarkupType
@@ -339,43 +358,11 @@ class MarkupIn(StrictModel):
     color: HexColor = "#1D4ED8"
     stroke_width: int = 2
 
-    @field_validator("color")
-    @classmethod
-    def check_color(cls, value: str | None) -> str | None:
-        return None if value is None else _preset_color(value)
 
-    @field_validator("stroke_width")
-    @classmethod
-    def check_width(cls, value: int | None) -> int | None:
-        return None if value is None else _preset_width(value)
-
-    @field_validator("geometry")
-    @classmethod
-    def check_geometry(cls, value: dict | None) -> dict | None:
-        return None if value is None else _ratio_geometry(value)
-
-
-class MarkupPatch(StrictModel):
-    """Edits are checked like new markups, so a bad color or width is a 422, not a 500."""
-
+class MarkupPatch(_MarkupChecks):
     geometry: dict | None = None
     color: HexColor | None = None
     stroke_width: int | None = None
-
-    @field_validator("color")
-    @classmethod
-    def check_color(cls, value: str | None) -> str | None:
-        return None if value is None else _preset_color(value)
-
-    @field_validator("stroke_width")
-    @classmethod
-    def check_width(cls, value: int | None) -> int | None:
-        return None if value is None else _preset_width(value)
-
-    @field_validator("geometry")
-    @classmethod
-    def check_geometry(cls, value: dict | None) -> dict | None:
-        return None if value is None else _ratio_geometry(value)
 
 
 class MarkupOut(BaseModel):
