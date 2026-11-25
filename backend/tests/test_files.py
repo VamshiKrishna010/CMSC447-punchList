@@ -170,6 +170,19 @@ def test_markups_vector_ratio_and_ownership(client, world):
     assert client.delete(f"/api/markups/{markup_id}", headers=world["h"]["admin"]).status_code == 204
 
 
+def test_markup_edits_are_checked_like_new_markups(client, world):
+    """A non-preset color, width or out-of-range point on PATCH is a 422, not a 500."""
+    d = world["drawing"]["id"]
+    h = world["h"]["power"]
+    body = {"markup_type": "arrow", "geometry": {"x1": 0.1, "y1": 0.1, "x2": 0.4, "y2": 0.3}}
+    markup_id = client.post(f"/api/drawings/{d}/markups", json=body, headers=h).json()["id"]
+    for bad in ({"color": "#123456"}, {"stroke_width": 3}, {"geometry": {"x1": 2, "y1": 0, "x2": 0, "y2": 0}}):
+        assert client.patch(f"/api/markups/{markup_id}", json=bad, headers=h).status_code == 422
+    edited = client.patch(f"/api/markups/{markup_id}", json={"color": "#db2777", "stroke_width": 1}, headers=h)
+    assert edited.status_code == 200
+    assert (edited.json()["color"], edited.json()["stroke_width"]) == ("#DB2777", 1)
+
+
 def test_drawing_with_items_can_only_be_archived(client, world, create_item, upload_drawing):
     """BR-09: a drawing that has punch items can never be permanently deleted."""
     h = world["h"]["admin"]
