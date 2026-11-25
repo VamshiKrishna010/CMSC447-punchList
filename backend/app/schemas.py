@@ -451,6 +451,7 @@ class ItemOut(BaseModel):
     drawing: dict | None
     media_count: int
     comment_count: int
+    project_name: str | None = None  # set by the cross-project list (GET /punch-items)
 
 
 class ItemDetailOut(ItemOut):
@@ -543,6 +544,76 @@ class WorkTrendPoint(BaseModel):
 
 class WorkTrendsOut(BaseModel):
     points: list[WorkTrendPoint]
+
+
+# ----- Dashboard --------------------------------------------------------------------------
+
+
+class ActivityItemRef(BaseModel):
+    id: uuid.UUID
+    number: int
+    title: str
+
+
+class ActivityProjectRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class ActivityEntryOut(BaseModel):
+    """One activity_history entry, normalized for display (SRS 4.13)."""
+
+    id: int
+    action: str
+    actor: PersonOut | None
+    item: ActivityItemRef
+    project: ActivityProjectRef
+    timestamp: datetime
+    change: dict
+
+
+class ActivityListOut(BaseModel):
+    entries: list[ActivityEntryOut]
+    next_before_id: int | None
+
+
+class DashboardSummary(BaseModel):
+    """Each count equals the total of GET /punch-items with the filter named alongside it."""
+
+    projects: int  # active (non-archived) projects I belong to
+    archived_projects: int
+    open: int  # status=open,in_progress
+    assigned_to_me: int  # assignee=me&status=open,in_progress
+    my_overdue: int  # assignee=me&overdue=true
+    overdue: int  # overdue=true (BR-07)
+    due_soon: int  # due=soon: due today or tomorrow, not Completed
+    completed_this_week: int  # status=completed&completed_from=week_start
+    week_start: date
+
+
+class AttentionItemOut(AssignedItemOut):
+    is_mine: bool
+    is_overdue: bool
+    days_overdue: int
+    assignee_name: str | None
+
+
+class VisibleTrendPoint(BaseModel):
+    date: date
+    added: int
+    open: int
+    completed: int
+
+
+class DashboardOut(BaseModel):
+    generated_at: datetime
+    today: date
+    summary: DashboardSummary
+    attention: list[AttentionItemOut]
+    attention_total: int
+    recent_projects: list[ProjectSummaryOut]
+    trends: list[VisibleTrendPoint]
+    activity: list[ActivityEntryOut]
 
 
 # ----- Exports ----------------------------------------------------------------------------

@@ -60,8 +60,9 @@ describe('Project access boundaries', () => {
     );
     await renderSignedIn(<DashboardPage />, 'marcus');
     await screen.findByText('3 items need you. 1 is overdue.');
+    // Dashboard counts come from the server-scoped /me/dashboard, never /projects totals.
     await waitFor(() =>
-      expect(screen.getByRole('link', { name: /Open Punch Items/ })).toHaveTextContent('2'),
+      expect(screen.getByRole('link', { name: /Open items/ })).toHaveTextContent('3'),
     );
     expect(screen.queryByText('999')).not.toBeInTheDocument();
     expect(screen.queryByText('1998')).not.toBeInTheDocument();

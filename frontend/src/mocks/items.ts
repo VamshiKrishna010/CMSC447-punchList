@@ -111,6 +111,11 @@ export function getMockItems() {
   }
   return [...items.values()];
 }
+export function getMockHistory() {
+  return [...history.entries()].flatMap(([itemId, entries]) =>
+    entries.map((entry) => ({ ...entry, itemId })),
+  );
+}
 export function persistMockItemPin(
   item: PunchItem,
   pin: PunchItem['pin'],

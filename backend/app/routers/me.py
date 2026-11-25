@@ -1,4 +1,4 @@
-"""The signed-in user's account, assignments, and work history (SRS 4.1.6, 4.11.4, 4.12.3)."""
+"""The signed-in user's account, assignments, dashboard, and work history (SRS 4.1.6, 4.11.4, 4.12.3)."""
 
 from fastapi import APIRouter, Query
 from sqlalchemy import case, select
@@ -7,8 +7,10 @@ from ..deps import DB, CurrentUser
 from ..errors import ApiError
 from ..models import ItemStatus, NotificationType, Project, ProjectMember, PunchItem
 from ..schemas import (
+    ActivityListOut,
     AssignedItemOut,
     CurrentUserOut,
+    DashboardOut,
     NotificationPreferences,
     PasswordChangeIn,
     ProfileIn,
@@ -16,6 +18,8 @@ from ..schemas import (
 )
 from ..security import hash_password, verify_password
 from ..serializers import assigned_out, current_user_out
+from ..services.activity import recent_activity
+from ..services.dashboard import dashboard
 from ..services.dates import today
 from ..services.trends import work_trends
 
@@ -93,3 +97,21 @@ def my_items(
 @router.get("/work-trends", response_model=WorkTrendsOut)
 def my_work_trends(user: CurrentUser, db: DB, days: int = Query(default=14, ge=1, le=90)):
     return WorkTrendsOut(points=work_trends(db, user, days))
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def my_dashboard(user: CurrentUser, db: DB):
+    """Everything the Dashboard shows, scoped to my active projects and role (SRS 4.3.4, 7.4.4)."""
+    return dashboard(db, user)
+
+
+@router.get("/activity", response_model=ActivityListOut)
+def my_activity(
+    user: CurrentUser,
+    db: DB,
+    limit: int = Query(default=20, ge=1, le=100),
+    before_id: int | None = Query(default=None, ge=1),
+):
+    """Latest item changes across my projects, newest first; page with `before_id` (SRS 4.13)."""
+    entries, next_before_id = recent_activity(db, user, limit=limit, before_id=before_id)
+    return ActivityListOut(entries=entries, next_before_id=next_before_id)

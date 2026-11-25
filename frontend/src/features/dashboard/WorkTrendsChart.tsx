@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react';
 import { IconButton } from '../../components/IconButton';
 import { chartDate } from './workTrends';
-import type { WorkTrendPoint } from './workTrends';
+import type { TrendPoint } from './workTrends';
 
-export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
+export function WorkTrendsChart({ points }: { points: TrendPoint[] }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [width, setWidth] = useState(600);
   const container = useRef<HTMLDivElement>(null);
@@ -26,14 +26,17 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
   const right = width - 20;
   const top = 16;
   const bottom = 186;
-  const step = Math.max(1, Math.ceil(Math.max(...points.flatMap((p) => [p.added, p.pending])) / 4));
+  const step = Math.max(
+    1,
+    Math.ceil(Math.max(...points.flatMap((p) => [p.added, p.open, p.completed])) / 4),
+  );
   const ceiling = step * 4;
   const x = (index: number) =>
     points.length === 1
       ? (left + right) / 2
       : left + (index / (points.length - 1)) * (right - left);
   const y = (value: number) => bottom - (value / ceiling) * (bottom - top);
-  const line = (key: 'added' | 'pending') =>
+  const line = (key: 'added' | 'open' | 'completed') =>
     points.map((p, index) => `${index === 0 ? 'M' : 'L'}${x(index)},${y(p[key])}`).join(' ');
   const labelIndexes = [
     ...new Set([
@@ -61,7 +64,14 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
             <path d="M0 6H28" stroke="currentColor" strokeWidth="2.5" strokeDasharray="5 3" />
             <rect x="11" y="3" width="6" height="6" fill="currentColor" />
           </svg>
-          Pending
+          Still open
+        </span>
+        <span className="inline-flex items-center gap-2 text-done">
+          <svg width="28" height="12" aria-hidden>
+            <path d="M0 6H28" stroke="currentColor" strokeWidth="2.5" strokeDasharray="2 3" />
+            <path d="M14 1L19 6L14 11L9 6Z" fill="currentColor" />
+          </svg>
+          Completed
         </span>
       </div>
       <div
@@ -74,7 +84,7 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
         aria-valuemin={0}
         aria-valuemax={points.length - 1}
         aria-valuenow={selected}
-        aria-valuetext={`${chartDate(point.date)}: ${point.added} added, ${point.pending} pending`}
+        aria-valuetext={`${chartDate(point.date)}: ${point.added} added, ${point.open} still open, ${point.completed} completed`}
         className="touch-pan-y rounded-control"
         onKeyDown={(event) => {
           if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
@@ -150,7 +160,15 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
             strokeDasharray="3 4"
           />
           <path
-            d={line('pending')}
+            d={line('completed')}
+            fill="none"
+            stroke="var(--color-done)"
+            strokeWidth="2.5"
+            strokeDasharray="2 3"
+            strokeLinejoin="round"
+          />
+          <path
+            d={line('open')}
             fill="none"
             stroke="var(--color-graphite)"
             strokeWidth="2.5"
@@ -166,9 +184,13 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
           />
           {points.map((p, index) => (
             <g key={p.date}>
+              <path
+                d={`M${x(index)} ${y(p.completed) - 4}l4 4l-4 4l-4 -4Z`}
+                fill="var(--color-done)"
+              />
               <rect
                 x={x(index) - 3}
-                y={y(p.pending) - 3}
+                y={y(p.open) - 3}
                 width="6"
                 height="6"
                 fill="var(--color-graphite)"
@@ -178,7 +200,7 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
           ))}
           <rect
             x={x(selected) - 5}
-            y={y(point.pending) - 5}
+            y={y(point.open) - 5}
             width="10"
             height="10"
             fill="var(--color-paper)"
@@ -209,7 +231,8 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
         >
           <span className="font-semibold">{chartDate(point.date)}</span>
           <span>{point.added} added</span>
-          <span>{point.pending} pending</span>
+          <span>{point.open} still open</span>
+          <span>{point.completed} completed</span>
         </p>
         <IconButton
           label="Next chart day"
@@ -220,7 +243,7 @@ export function WorkTrendsChart({ points }: { points: WorkTrendPoint[] }) {
         </IconButton>
       </div>
       <p id={helpId} className="t-meta mt-1 text-graphite">
-        Tap a day or use the arrow keys to inspect. Pending is the unfinished count at each day's
+        Tap a day or use the arrow keys to inspect. Still open is the unfinished count at each day's
         end.
       </p>
     </>

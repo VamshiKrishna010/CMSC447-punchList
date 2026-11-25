@@ -64,14 +64,11 @@ export function AssignmentsPage({ projectId }: { projectId?: string }) {
             <option value="all">All active assignments</option>
             <option value="open">Open</option>
             <option value="in_progress">In progress</option>
-            <option value="pending_review">Pending review</option>
           </select>
         </label>
       </div>
       <section aria-label="Assigned items" className="rounded-tile border border-rule bg-paper">
-        {status === 'pending_review' ? (
-          <p className="p-5 text-graphite">Pending review tracking is not available yet.</p>
-        ) : query.isPending ? (
+        {query.isPending ? (
           <p role="status" className="p-5">
             Loading assignments…
           </p>

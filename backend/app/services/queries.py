@@ -1,10 +1,11 @@
 """Shared punch item filtering and sorting (SRS 4.11.1–4.11.3, 4.14.3)."""
 
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import Select, String, case, cast, or_, select
+from sqlalchemy import ColumnElement, Select, String, case, cast, or_, select
 
+from ..config import get_settings
 from ..errors import ApiError
 from ..models import Category, DrawingPin, ItemStatus, Priority, ProjectMember, PunchItem
 from .dates import today
@@ -25,6 +26,26 @@ SORTS = {
 }
 
 
+def overdue_clause() -> ColumnElement[bool]:
+    """BR-07: the due date has passed and the item is not Completed."""
+    return (PunchItem.due_date < today()) & (PunchItem.status != ItemStatus.completed)
+
+
+def due_soon_clause() -> ColumnElement[bool]:
+    """Due today or tomorrow and not Completed."""
+    now = today()
+    return (
+        (PunchItem.due_date >= now)
+        & (PunchItem.due_date <= now + timedelta(days=1))
+        & (PunchItem.status != ItemStatus.completed)
+    )
+
+
+def start_of(day: date) -> datetime:
+    """Midnight at the start of `day` in the reporting timezone."""
+    return datetime.combine(day, time.min, get_settings().tz)
+
+
 def parse_csv(raw: str | None, enum_cls) -> list | None:
     if not raw:
         return None
@@ -35,8 +56,9 @@ def parse_csv(raw: str | None, enum_cls) -> list | None:
 
 
 def filtered_items(
-    project_id: uuid.UUID,
+    project_id: uuid.UUID | None = None,
     *,
+    scope: ColumnElement[bool] | None = None,
     status: list[ItemStatus] | None = None,
     category: list[Category] | None = None,
     priority: list[Priority] | None = None,
@@ -48,10 +70,19 @@ def filtered_items(
     created_from: date | None = None,
     created_to: date | None = None,
     overdue: bool | None = None,
+    due_soon: bool = False,
+    completed_from: date | None = None,
     q: str | None = None,
     include_voided: bool = False,
 ) -> Select:
-    query = select(PunchItem).where(PunchItem.project_id == project_id)
+    """Items in one project, or across projects when `scope` (a visibility condition) is given."""
+    if project_id is None and scope is None:
+        raise ValueError("filtered_items needs a project_id or a scope")
+    query = select(PunchItem)
+    if project_id is not None:
+        query = query.where(PunchItem.project_id == project_id)
+    if scope is not None:
+        query = query.where(scope)
     if not include_voided:
         query = query.where(PunchItem.is_voided.is_(False))
     if status:
@@ -77,10 +108,16 @@ def filtered_items(
     if created_to:
         query = query.where(PunchItem.created_at < created_to + timedelta(days=1))
     if overdue is True:
-        query = query.where(PunchItem.due_date < today(), PunchItem.status != ItemStatus.completed)
+        query = query.where(overdue_clause())
     elif overdue is False:
         query = query.where(
             or_(PunchItem.due_date.is_(None), PunchItem.due_date >= today(), PunchItem.status == ItemStatus.completed)
+        )
+    if due_soon:
+        query = query.where(due_soon_clause())
+    if completed_from:
+        query = query.where(
+            PunchItem.status == ItemStatus.completed, PunchItem.completed_at >= start_of(completed_from)
         )
     if q and q.strip():
         text = q.strip()

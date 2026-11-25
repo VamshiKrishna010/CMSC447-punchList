@@ -11,8 +11,8 @@ import { assignedSchema, projectSchema } from '../features/dashboard/api';
 import { notificationsSchema } from '../features/shell/api';
 import { assignedFor, notificationsFor, projectsFor, users } from './data';
 import type { AppNotification } from '../lib/types';
-import { workTrendsSchema } from '../features/dashboard/workTrends';
-import { workTrendsFor } from './workTrends';
+import { trendsFor } from './workTrends';
+import { dashboardHandlers } from './dashboard';
 import { itemHandlers, resetItemState } from './items';
 import { drawingHandlers, resetDrawingState } from './drawings';
 import { projectHandlers } from './projects';
@@ -176,7 +176,10 @@ export const handlers = [
     const user = currentUser(request);
     if (!user) return error(401, 'unauthorized');
     if (new URL(request.url).searchParams.get('days') !== '14') return error(422, 'validation');
-    return HttpResponse.json(workTrendsSchema.parse(workTrendsFor(user.id)));
+    // Legacy endpoint (still served by the API); the dashboard uses /me/dashboard.
+    return HttpResponse.json({
+      points: trendsFor(user.id).map(({ date, added, open }) => ({ date, added, pending: open })),
+    });
   }),
   http.get(path('/notifications'), async ({ request }) => {
     const fail = await pause('notifications');
@@ -213,6 +216,7 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
   ...projectHandlers({ path, currentUser, error, pause }),
+  ...dashboardHandlers({ path, currentUser, error, pause }),
   ...itemHandlers({ path, currentUser, error, pause }),
   ...drawingHandlers({ path, currentUser, error, pause }),
 ];

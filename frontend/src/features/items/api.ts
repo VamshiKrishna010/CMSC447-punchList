@@ -119,6 +119,40 @@ export function useProjectItems(projectId: string, filters: ItemFilters) {
   });
 }
 
+// GET /punch-items: items across every active project I belong to, with the same
+// visibility as each project's list. The dashboard cards link here with matching filters.
+export const visibleItemListSchema = z.object({
+  items: z.array(itemSchema.extend({ project_name: z.string().nullable().optional() })),
+  total: z.number().int(),
+});
+export const VISIBLE_ITEM_FILTERS = [
+  'status',
+  'category',
+  'priority',
+  'assignee',
+  'overdue',
+  'due',
+  'completed_from',
+  'q',
+  'sort',
+] as const;
+
+export function useVisibleItems(search: URLSearchParams) {
+  const { user } = useAuth();
+  const params = new URLSearchParams();
+  for (const key of VISIBLE_ITEM_FILTERS) {
+    const value = search.get(key);
+    if (value) params.set(key, value);
+  }
+  params.set('limit', '200');
+  return useQuery({
+    queryKey: ['visible-items', user?.id, params.toString()],
+    enabled: !!user,
+    queryFn: () => api(`/punch-items?${params}`, {}, visibleItemListSchema),
+    refetchInterval: 5_000,
+  });
+}
+
 export type CreateItemBody = {
   title: string;
   category: (typeof categories)[number];

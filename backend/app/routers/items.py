@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Query
 from sqlalchemy import func, select
@@ -18,6 +19,7 @@ from ..models import (
     MediaType,
     NotificationType,
     Priority,
+    Project,
     RoleKey,
     utcnow,
 )
@@ -43,6 +45,7 @@ from ..services import activity
 from ..services import items as item_service
 from ..services.notify import item_label, notify
 from ..services.queries import apply_sort, filtered_items, parse_csv
+from ..services.visibility import active_memberships, scope_clause
 from ..storage import get_storage, new_key
 from .projects import history_out
 
@@ -108,6 +111,49 @@ def list_items(
     total = db.scalar(select(func.count()).select_from(query.subquery()))
     items = db.scalars(apply_sort(query, sort).limit(limit).offset(offset)).unique().all()
     return ItemListOut(items=items_out(db, list(items)), total=total)
+
+
+@router.get("/punch-items", response_model=ItemListOut)
+def list_visible_items(
+    user: CurrentUser,
+    db: DB,
+    project_id: uuid.UUID | None = None,
+    status: str | None = None,
+    category: str | None = None,
+    priority: str | None = None,
+    assignee: Literal["me"] | None = None,
+    overdue: bool | None = None,
+    due: Literal["soon"] | None = None,
+    completed_from: date | None = None,
+    q: str | None = Query(default=None, max_length=200),
+    sort: str = "due_date",
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    """Items across all my active projects, with the same visibility as each project's list
+    (Collaborators see only their assigned items). Dashboard cards link here (SRS 4.11)."""
+    memberships = active_memberships(db, user)
+    if project_id is not None:
+        memberships = [member for member in memberships if member.project_id == project_id]
+    query = filtered_items(
+        scope=scope_clause(memberships),
+        status=parse_csv(status, ItemStatus),
+        category=parse_csv(category, Category),
+        priority=parse_csv(priority, Priority),
+        assignee_id=user.id if assignee == "me" else None,
+        overdue=overdue,
+        due_soon=due == "soon",
+        completed_from=completed_from,
+        q=q,
+    )
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    items = list(db.scalars(apply_sort(query, sort).limit(limit).offset(offset)).unique().all())
+    project_ids = {item.project_id for item in items}
+    names = dict(db.execute(select(Project.id, Project.name).where(Project.id.in_(project_ids))).all())
+    out = items_out(db, items)
+    for row in out:
+        row.project_name = names.get(row.project_id)
+    return ItemListOut(items=out, total=total)
 
 
 @router.post("/projects/{project_id}/punch-items", response_model=ItemDetailOut, status_code=201)
