@@ -380,7 +380,9 @@ def project_activity(
         member = active_membership(db, user_id, ctx.project.id) or db.scalar(
             select(ProjectMember).where(ProjectMember.project_id == ctx.project.id, ProjectMember.user_id == user_id)
         )
-        query = query.where(ActivityHistory.project_member_id == (member.id if member else None))
+        if member is None:
+            return []  # someone who was never in this project has no entries here, not the system's
+        query = query.where(ActivityHistory.project_member_id == member.id)
     if action:
         query = query.where(ActivityHistory.action == action)
     if date_from:
