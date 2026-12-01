@@ -302,7 +302,55 @@ MARKUP_COLORS = {"#1D4ED8", "#7C3AED", "#DB2777", "#0891B2", "#111111", "#FDB515
 STROKE_WIDTHS = {1, 2, 4}
 
 
-class MarkupIn(StrictModel):
+def _preset_color(value: str) -> str:
+    if value.upper() not in MARKUP_COLORS:
+        raise ValueError(f"Use one of the preset colors: {', '.join(sorted(MARKUP_COLORS))}.")
+    return value.upper()
+
+
+def _preset_width(value: int) -> int:
+    if value not in STROKE_WIDTHS:
+        raise ValueError("Stroke width must be 1, 2, or 4.")
+    return value
+
+
+def _ratio_geometry(value: dict) -> dict:
+    def check(node):
+        if isinstance(node, dict):
+            for key, item in node.items():
+                if key in {"x", "y", "x1", "y1", "x2", "y2", "w", "h"}:
+                    if not isinstance(item, (int, float)) or not 0 <= item <= 1:
+                        raise ValueError("Markup coordinates must be ratios from 0.0 to 1.0.")
+                else:
+                    check(item)
+        elif isinstance(node, list):
+            for item in node:
+                check(item)
+
+    check(value)
+    return value
+
+
+class _MarkupChecks(StrictModel):
+    """Shared by new markups and edits, so a bad color or width on PATCH is a 422, not a 500."""
+
+    @field_validator("color", check_fields=False)
+    @classmethod
+    def check_color(cls, value: str | None) -> str | None:
+        return None if value is None else _preset_color(value)
+
+    @field_validator("stroke_width", check_fields=False)
+    @classmethod
+    def check_width(cls, value: int | None) -> int | None:
+        return None if value is None else _preset_width(value)
+
+    @field_validator("geometry", check_fields=False)
+    @classmethod
+    def check_geometry(cls, value: dict | None) -> dict | None:
+        return None if value is None else _ratio_geometry(value)
+
+
+class MarkupIn(_MarkupChecks):
     page_number: int = Field(default=1, ge=1)
     punch_item_id: uuid.UUID | None = None
     markup_type: MarkupType
@@ -310,40 +358,8 @@ class MarkupIn(StrictModel):
     color: HexColor = "#1D4ED8"
     stroke_width: int = 2
 
-    @field_validator("color")
-    @classmethod
-    def _preset_color(cls, value: str) -> str:
-        if value.upper() not in MARKUP_COLORS:
-            raise ValueError(f"Use one of the preset colors: {', '.join(sorted(MARKUP_COLORS))}.")
-        return value.upper()
 
-    @field_validator("stroke_width")
-    @classmethod
-    def _preset_width(cls, value: int) -> int:
-        if value not in STROKE_WIDTHS:
-            raise ValueError("Stroke width must be 1, 2, or 4.")
-        return value
-
-    @field_validator("geometry")
-    @classmethod
-    def _ratio_geometry(cls, value: dict) -> dict:
-        def check(node):
-            if isinstance(node, dict):
-                for key, item in node.items():
-                    if key in {"x", "y", "x1", "y1", "x2", "y2", "w", "h"}:
-                        if not isinstance(item, (int, float)) or not 0 <= item <= 1:
-                            raise ValueError("Markup coordinates must be ratios from 0.0 to 1.0.")
-                    else:
-                        check(item)
-            elif isinstance(node, list):
-                for item in node:
-                    check(item)
-
-        check(value)
-        return value
-
-
-class MarkupPatch(StrictModel):
+class MarkupPatch(_MarkupChecks):
     geometry: dict | None = None
     color: HexColor | None = None
     stroke_width: int | None = None

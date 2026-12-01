@@ -269,3 +269,23 @@ def test_notifications_are_private_to_recipient(client, scene):
     assert notes, "collaborator was notified of the assignment"
     response = client.patch(f"/api/notifications/{notes[0]['id']}", json={"is_read": True}, headers=scene["h"]["admin"])
     assert response.status_code == 404
+
+
+def test_activity_filter_by_non_member_returns_nothing(client, world, db):
+    """Filtering the log by someone outside the project used to return the system's entries."""
+    import uuid
+
+    from app.models import Action
+    from app.services import activity
+
+    activity.log(db, project_id=world["project"].id, action=Action.edited, actor=None, details={"by": "system"})
+    db.commit()
+    url = f"/api/projects/{world['project'].id}/activity"
+    h = world["h"]["admin"]
+    assert any(entry["actor"] is None for entry in client.get(url, headers=h).json())
+    for outsider in (world["users"]["other"].id, uuid.uuid4()):
+        response = client.get(url, params={"user_id": str(outsider)}, headers=h)
+        assert response.status_code == 200
+        assert response.json() == []
+    admin_only = client.get(url, params={"user_id": str(world["users"]["admin"].id)}, headers=h).json()
+    assert all(entry["actor"] and entry["actor"]["id"] == str(world["users"]["admin"].id) for entry in admin_only)
