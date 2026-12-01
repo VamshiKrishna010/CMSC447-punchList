@@ -28,7 +28,9 @@ from .schemas import (
     ProjectCounts,
     ProjectSummaryOut,
 )
-from .services.dates import is_overdue, today
+from .services.dates import is_overdue
+from .services.queries import overdue_clause
+from .services.visibility import scope_clause
 from .storage import get_storage
 
 
@@ -70,29 +72,27 @@ def person_out(member: ProjectMember) -> PersonOut:
     )
 
 
-def project_counts(db: Session, project_ids: list[uuid.UUID]) -> dict[uuid.UUID, ProjectCounts]:
-    """Project-wide counts of non-voided items, plus overdue (SRS 4.3.4)."""
+def project_counts(db: Session, memberships: list[ProjectMember]) -> dict[uuid.UUID, ProjectCounts]:
+    """Per-project counts of non-voided items the member may see, plus overdue (SRS 4.3.4).
+
+    Admins and Power Collaborators count the whole project; Collaborators count only the
+    items assigned to them, the same items the item list shows them."""
+    project_ids = [member.project_id for member in memberships]
     result: dict[uuid.UUID, dict[str, int]] = defaultdict(
         lambda: {"open": 0, "in_progress": 0, "completed": 0, "overdue": 0, "total": 0}
     )
-    if project_ids:
+    if memberships:
+        visible = (PunchItem.project_id.in_(project_ids), PunchItem.is_voided.is_(False), scope_clause(memberships))
         rows = db.execute(
             select(PunchItem.project_id, PunchItem.status, func.count())
-            .where(PunchItem.project_id.in_(project_ids), PunchItem.is_voided.is_(False))
+            .where(*visible)
             .group_by(PunchItem.project_id, PunchItem.status)
         ).all()
         for project_id, status, count in rows:
             result[project_id][ItemStatus(status).value] += count
             result[project_id]["total"] += count
         overdue = db.execute(
-            select(PunchItem.project_id, func.count())
-            .where(
-                PunchItem.project_id.in_(project_ids),
-                PunchItem.is_voided.is_(False),
-                PunchItem.status != ItemStatus.completed,
-                PunchItem.due_date < today(),
-            )
-            .group_by(PunchItem.project_id)
+            select(PunchItem.project_id, func.count()).where(*visible, overdue_clause()).group_by(PunchItem.project_id)
         ).all()
         for project_id, count in overdue:
             result[project_id]["overdue"] = count
@@ -130,7 +130,7 @@ def project_summaries(db: Session, memberships: list[ProjectMember]) -> list[Pro
 
     ids = [member.project_id for member in memberships]
     projects = {project.id: project for project in db.scalars(select(Project).where(Project.id.in_(ids)))}
-    counts = project_counts(db, ids)
+    counts = project_counts(db, memberships)
     thumbs = project_thumbnails(db, ids)
     out = []
     for member in memberships:

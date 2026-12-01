@@ -15,9 +15,10 @@ describe('Workspace lists', () => {
     expect(screen.getByText('Carpet seam lifting at study room door')).toBeInTheDocument();
     expect(screen.queryByText('Water stain on ceiling tile')).not.toBeInTheDocument();
   });
-  it('explains unavailable review tracking instead of displaying invented counts', async () => {
-    await renderSignedIn(<AssignmentsPage />, 'dana', '/my-items?status=pending_review');
-    expect(screen.getByText('Pending review tracking is not available yet.')).toBeInTheDocument();
+  it('offers only real statuses (BR-03): no pending review filter', async () => {
+    await renderSignedIn(<AssignmentsPage />);
+    await screen.findByText('Leaking sink trap under lab sink');
+    expect(screen.queryByRole('option', { name: /review/i })).not.toBeInTheDocument();
   });
   it('opens the projects summary destination with its open filter', async () => {
     await renderSignedIn(<ProjectsPage />, 'dana', '/projects?status=open');

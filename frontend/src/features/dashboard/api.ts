@@ -1,10 +1,8 @@
 import { z } from 'zod';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient';
-import { workTrendsSchema } from './workTrends';
+import { trendPointsSchema } from './workTrends';
 import { useAuth } from '../auth/AuthContext';
-import { canViewAllItems } from '../../lib/permissions';
-import { isOverdue } from '../../lib/dates';
 
 export const projectSchema = z.object({
   id: z.string(),
@@ -110,64 +108,84 @@ export const useAssigned = () => {
   };
 };
 
-export const useWorkTrends = () => {
-  const { user } = useAuth();
-  const projects = useProjects();
-  const membershipKey = projects.isSuccess
-    ? projects.data
-        .map((project) => project.id)
-        .sort()
-        .join(',')
-    : '';
-  const query = useQuery({
-    queryKey: ['work-trends', user?.id, membershipKey, 14],
-    enabled: !!user && projects.isSuccess,
-    queryFn: () => api('/me/work-trends?days=14', {}, workTrendsSchema),
-    refetchInterval: 30_000,
-  });
-  return {
-    ...query,
-    data: projects.isSuccess ? query.data : undefined,
-    isPending: projects.isPending || (projects.isSuccess && query.isPending),
-    isError: projects.isError || query.isError,
-    refetch: async () => {
-      await projects.refetch();
-      return query.refetch();
-    },
-  };
-};
+// /projects counts are scoped by the server to what the member may see (Collaborators:
+// their assigned items), so no client-side recount is needed.
+export const useVisibleProjects = useProjects;
 
-// The membership response identifies projects; it does not expand a collaborator's
-// item visibility. Until permitted-item reads exist, summaries use own assignments.
-export function useVisibleProjects() {
-  const projects = useProjects();
-  const assigned = useAssigned();
-  const ready = projects.isSuccess && assigned.isSuccess;
-  const data = ready
-    ? projects.data.map((project) => {
-        if (canViewAllItems(project)) return project;
-        const items = (assigned.data ?? []).filter((item) => item.project_id === project.id);
-        return {
-          ...project,
-          counts: {
-            open: items.filter((item) => item.status === 'open').length,
-            in_progress: items.filter((item) => item.status === 'in_progress').length,
-            completed: items.filter((item) => item.status === 'completed').length,
-            overdue: items.filter((item) => isOverdue(item.due_date, item.status)).length,
-            total: items.length,
-          },
-        };
-      })
-    : [];
+const roleSchema = z.enum(['admin', 'power_collaborator', 'collaborator']);
+const timestamp = z.iso.datetime({ offset: true });
+
+export const activityEntrySchema = z.object({
+  id: z.number().int(),
+  action: z.string(),
+  actor: z
+    .object({ id: z.string(), name: z.string(), company: z.string(), role: roleSchema })
+    .nullable(),
+  item: z.object({ id: z.string(), number: z.number().int(), title: z.string() }),
+  project: z.object({ id: z.string(), name: z.string() }),
+  timestamp,
+  change: z.record(z.string(), z.unknown()),
+});
+export type ActivityEntry = z.infer<typeof activityEntrySchema>;
+
+export const attentionItemSchema = assignedSchema.extend({
+  is_mine: z.boolean(),
+  is_overdue: z.boolean(),
+  days_overdue: z.number().int().nonnegative(),
+  assignee_name: z.string().nullable(),
+});
+export type AttentionItem = z.infer<typeof attentionItemSchema>;
+
+const count = z.number().int().nonnegative();
+export const dashboardSchema = z.object({
+  generated_at: timestamp,
+  today: z.iso.date(),
+  // Each count equals the total of GET /punch-items with the card's filter (see cardLinks).
+  summary: z.object({
+    projects: count,
+    archived_projects: count,
+    open: count,
+    assigned_to_me: count,
+    my_overdue: count,
+    overdue: count,
+    due_soon: count,
+    completed_this_week: count,
+    week_start: z.iso.date(),
+  }),
+  attention: z.array(attentionItemSchema),
+  attention_total: count,
+  recent_projects: z.array(projectSchema.extend({ updated_at: timestamp })),
+  trends: trendPointsSchema,
+  activity: z.array(activityEntrySchema),
+});
+export type Dashboard = z.infer<typeof dashboardSchema>;
+
+export const DASHBOARD_REFRESH_MS = 5_000; // SRS 7.4.4 / 8.5.1
+
+// One request for the whole page. Polls while the tab is visible and on window focus;
+// background refetches keep the previous data on screen, so nothing flickers.
+export function useDashboard() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ['dashboard', user?.id],
+    enabled: !!user,
+    queryFn: () => api('/me/dashboard', {}, dashboardSchema),
+    refetchInterval: () => (document.visibilityState === 'visible' ? DASHBOARD_REFRESH_MS : false),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+// The cross-project item list each card opens; the filters match the summary counts.
+export function cardLinks(summary: Dashboard['summary']) {
   return {
-    ...projects,
-    data,
-    isSuccess: ready,
-    isPending: projects.isPending || assigned.isPending,
-    isError: projects.isError || assigned.isError,
-    refetch: async () => {
-      await projects.refetch();
-      return assigned.refetch();
-    },
+    projects: '/projects',
+    open: '/items?status=open,in_progress',
+    assigned_to_me: '/items?assignee=me&status=open,in_progress',
+    overdue: '/items?overdue=true',
+    due_soon: '/items?due=soon',
+    completed_this_week: `/items?status=completed&completed_from=${summary.week_start}`,
   };
 }

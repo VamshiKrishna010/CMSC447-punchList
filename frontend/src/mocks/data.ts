@@ -36,6 +36,15 @@ users.push({
   company: { id: 'umbc', name: 'UMBC Facilities', type: 'facilities' },
   can_create_projects: false,
 });
+// Development-only account with no project memberships (dashboard empty state).
+users.push({
+  id: 'nora',
+  first_name: 'Nora',
+  last_name: 'Quinn',
+  email: 'nora.quinn@umbc.test',
+  company: { id: 'umbc', name: 'UMBC Facilities', type: 'facilities' },
+  can_create_projects: false,
+});
 const seeds = [
   [
     'P1',

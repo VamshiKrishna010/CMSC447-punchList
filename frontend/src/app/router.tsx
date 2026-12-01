@@ -11,6 +11,7 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { NotFoundPage } from '../features/placeholders/NotFoundPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { DrawingViewerPage } from '../features/drawings/DrawingViewer';
+import { AllItemsPage } from '../features/items/AllItemsPage';
 import {
   ProjectsPage,
   AssignmentsPage,
@@ -110,6 +111,14 @@ export function AppRoutes() {
             element={
               <Page title="My Projects">
                 <ProjectsPage />
+              </Page>
+            }
+          />
+          <Route
+            path="/items"
+            element={
+              <Page title="Punch Items">
+                <AllItemsPage />
               </Page>
             }
           />

@@ -3,33 +3,86 @@ import {
   BuildingsIcon,
   ClipboardTextIcon,
   ClockIcon,
+  WarningIcon,
+  CalendarIcon,
   CheckCircleIcon,
 } from '@phosphor-icons/react';
 import { Button } from '../../components/Button';
+import { EmptyState } from '../../components/EmptyState';
+import { ErrorState } from '../../components/ErrorState';
 import { PageHeader } from '../../components/PageHeader';
-import { isOverdue, summarySentence } from '../../lib/dates';
+import { Skeleton } from '../../components/Skeleton';
+import { summarySentence } from '../../lib/dates';
 import { useAuth } from '../auth/AuthContext';
-import { useAssigned, useVisibleProjects } from './api';
-import { AssignedPanel } from './AssignedPanel';
-import { ProjectGrid } from './ProjectGrid';
-import { WorkTrendsPanel } from './WorkTrendsPanel';
-import { SummaryCard } from './SummaryCard';
+import { cardLinks, useDashboard } from './api';
+import type { Dashboard } from './api';
+import { AttentionPanel } from './AttentionPanel';
 import { RecentActivity } from './RecentActivity';
+import { RecentProjects } from './RecentProjectsPanel';
+import { SummaryCard } from './SummaryCard';
+import { WorkTrendsPanel } from './WorkTrendsPanel';
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+export function SummaryCards({ summary }: { summary: Dashboard['summary'] }) {
+  const links = cardLinks(summary);
+  return (
+    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <SummaryCard
+        label="Projects"
+        value={summary.projects}
+        detail={
+          summary.archived_projects
+            ? `Active projects you belong to, plus ${summary.archived_projects} archived`
+            : 'Active projects you belong to'
+        }
+        to={links.projects}
+        icon={BuildingsIcon}
+      />
+      <SummaryCard
+        label="Open items"
+        value={summary.open}
+        detail="Open or in progress, across your projects"
+        to={links.open}
+        icon={ClipboardTextIcon}
+      />
+      <SummaryCard
+        label="Assigned to me"
+        value={summary.assigned_to_me}
+        detail="Your unfinished items"
+        to={links.assigned_to_me}
+        icon={ClockIcon}
+      />
+      <SummaryCard
+        label="Overdue"
+        value={summary.overdue}
+        detail="Past due and not completed"
+        to={links.overdue}
+        icon={WarningIcon}
+      />
+      <SummaryCard
+        label="Due soon"
+        value={summary.due_soon}
+        detail="Due today or tomorrow"
+        to={links.due_soon}
+        icon={CalendarIcon}
+      />
+      <SummaryCard
+        label="Completed this week"
+        value={summary.completed_this_week}
+        detail="Since Monday"
+        to={links.completed_this_week}
+        icon={CheckCircleIcon}
+      />
+    </div>
+  );
+}
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const assigned = useAssigned();
-  const projects = useVisibleProjects();
-  const active = (assigned.data ?? []).filter((item) => item.status !== 'completed');
-  const title = assigned.isPending
-    ? 'Loading your assigned items…'
-    : assigned.isError
-      ? 'Your projects'
-      : summarySentence(
-          active.length,
-          active.filter((item) => isOverdue(item.due_date, item.status)).length,
-        );
-  const emptyProjects = projects.isSuccess && projects.data.length === 0;
+  const query = useDashboard();
+  const data = query.data;
+  const noProjects = data?.summary.projects === 0;
   return (
     <div className="mx-auto max-w-[1360px] px-4 pt-5 pb-10 sm:px-6 sm:pt-7 sm:pb-12">
       <PageHeader
@@ -41,7 +94,8 @@ export function DashboardPage() {
         title="Dashboard"
         actions={
           user?.can_create_projects &&
-          !emptyProjects && (
+          data &&
+          !noProjects && (
             <Button
               variant="primary"
               to="/projects/new"
@@ -55,47 +109,66 @@ export function DashboardPage() {
       <p className="t-body -mt-3 mb-2 text-graphite">
         Welcome back, {user?.first_name}. Here’s what’s happening across your projects.
       </p>
-      <p className="t-meta mb-6 text-graphite">{title}</p>
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          label="Total Projects"
-          value={projects.isSuccess ? projects.data.length : '—'}
-          detail="Projects you belong to"
-          to="/projects"
-          icon={BuildingsIcon}
-        />
-        <SummaryCard
-          label="Open Punch Items"
-          value={
-            projects.isSuccess
-              ? projects.data.reduce((total, project) => total + project.counts.open, 0)
-              : '—'
-          }
-          detail="Across your projects"
-          to="/projects?status=open"
-          icon={ClipboardTextIcon}
-        />
-        <SummaryCard
-          label="My Assigned Items"
-          value={assigned.isSuccess ? active.length : '—'}
-          detail="Your unfinished work"
-          to="/my-items"
-          icon={ClockIcon}
-        />
-        <SummaryCard
-          label="Items Pending Review"
-          value="—"
-          detail="Review data is not available yet"
-          to="/my-items?status=pending_review"
-          icon={CheckCircleIcon}
-        />
-      </div>
-      <WorkTrendsPanel />
-      <div className="grid gap-6 xl:grid-cols-[340px_1fr]">
-        <AssignedPanel />
-        <ProjectGrid recent />
-      </div>
-      <RecentActivity />
+      {query.isPending ? (
+        <div role="status" aria-label="Loading dashboard" className="grid gap-4">
+          <Skeleton className="h-5 w-64" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((key) => (
+              <Skeleton key={key} className="h-28" />
+            ))}
+          </div>
+          <Skeleton className="h-72" />
+        </div>
+      ) : !data ? (
+        <div className="rounded-tile border border-rule bg-paper">
+          <ErrorState
+            message="Couldn't load your dashboard. Check your connection and try again."
+            refetch={query.refetch}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="t-meta mb-6 flex flex-wrap gap-x-3 text-graphite">
+            <span>{summarySentence(data.summary.assigned_to_me, data.summary.my_overdue)}</span>
+            {query.isRefetchError && (
+              <span role="status" className="text-ink">
+                Couldn’t refresh. Showing the last update.
+              </span>
+            )}
+          </p>
+          {noProjects ? (
+            <div className="rounded-tile border border-rule bg-paper">
+              <EmptyState
+                title="You're not on any projects yet"
+                description={
+                  data.summary.archived_projects
+                    ? `Your ${data.summary.archived_projects} ${plural(data.summary.archived_projects, 'project is', 'projects are')} archived. Active projects you join show up here.`
+                    : user?.can_create_projects
+                      ? 'Create a project to start tracking punch items.'
+                      : 'When a project Admin adds you to a project, its items and activity show up here.'
+                }
+                action={
+                  user?.can_create_projects && (
+                    <Button variant="primary" to="/projects/new">
+                      New project
+                    </Button>
+                  )
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <SummaryCards summary={data.summary} />
+              <WorkTrendsPanel points={data.trends} summary={data.summary} />
+              <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
+                <AttentionPanel items={data.attention} total={data.attention_total} />
+                <RecentProjects projects={data.recent_projects} />
+              </div>
+              <RecentActivity entries={data.activity} />
+            </>
+          )}
+        </>
+      )}
     </div>
   );
 }
