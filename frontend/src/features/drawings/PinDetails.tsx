@@ -6,6 +6,7 @@ import { PRIORITY_LABEL } from '../../lib/types';
 import type { ProjectSummary } from '../../lib/types';
 import { usePinItemDetail } from './viewerApi';
 import { PIN_STATUSES } from './viewerModel';
+import { ItemPhotos } from '../items/ItemPhotos';
 
 export function PinDetails({
   project,
@@ -62,25 +63,7 @@ export function PinDetails({
               </div>
             ))}
           </dl>
-          {item.media.some((media) => media.media_type === 'image') && (
-            <section aria-label="Item photos">
-              <h3 className="t-strong mb-3">Photos</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {item.media
-                  .filter((media) => media.media_type === 'image')
-                  .map((media) => (
-                    <a key={media.id} href={media.url} target="_blank" rel="noreferrer">
-                      <img
-                        src={media.url}
-                        alt={media.original_name || 'Punch item photo'}
-                        className="h-28 w-full rounded-control object-cover"
-                        loading="lazy"
-                      />
-                    </a>
-                  ))}
-              </div>
-            </section>
-          )}
+          <ItemPhotos project={project} itemId={item.id} readOnly={item.is_voided} />
           <Button to={`/projects/${project.id}/items/${item.id}`} variant="primary">
             View Full Punch Item
           </Button>

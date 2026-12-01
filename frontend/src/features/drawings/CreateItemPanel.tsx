@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { WarningCircleIcon, XIcon } from '@phosphor-icons/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../components/Button';
 import { FormAlert } from '../../components/FormAlert';
 import { IconButton } from '../../components/IconButton';
@@ -10,6 +11,8 @@ import { CATEGORY_LABEL, PRIORITY_LABEL } from '../../lib/types';
 import type { Category, Priority, ProjectSummary } from '../../lib/types';
 import { categories, useCreateItem, useMembers } from '../items/api';
 import { errorCopy } from '../items/errors';
+import { ItemPhotos } from '../items/ItemPhotos';
+import { queuePhotoUploads } from '../items/photoUploads';
 import type { DrawingDetail } from './viewerApi';
 import type { Point } from './viewerModel';
 
@@ -30,7 +33,7 @@ export function CreateItemPanel({
   drawing: DrawingDetail;
   draft: { point: Point; page: number };
   onCancel: () => void;
-  onSaved: (item: { item_number: number; pin?: { id: string } | null }) => void;
+  onSaved: (item: { item_number: number; pin?: { id: string } | null }, photoCount: number) => void;
 }) {
   const id = useId();
   const [values, setValues] = useState({
@@ -44,6 +47,8 @@ export function CreateItemPanel({
   });
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [message, setMessage] = useState('');
+  const [photos, setPhotos] = useState<File[]>([]);
+  const client = useQueryClient();
   const submitting = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const create = useCreateItem(project.id);
@@ -114,7 +119,10 @@ export function CreateItemPanel({
                 y: draft.point.y,
               },
             });
-            onSaved(item);
+            // UC2 step 3: the item now exists, so its photos can upload. They keep going after
+            // this form closes; a failed photo shows Retry on the item and never undoes the item.
+            queuePhotoUploads(client, item.id, photos);
+            onSaved(item, photos.length);
           } catch (error) {
             // Alt flow 6a: the form and temporary pin stay so the user can retry.
             setMessage(
@@ -226,13 +234,12 @@ export function CreateItemPanel({
               ),
           ]}
         />
-        <section aria-label="Photos" className="grid gap-2">
-          <h3 className="t-strong text-[0.9375rem]">Photos</h3>
-          {/* TODO(SRS 4.6.1): photo picker and upload go here once the item media UI exists. */}
-          <p className="t-meta text-graphite">
-            Photo upload isn't available yet. Photos can be added to the item once it ships.
-          </p>
-        </section>
+        <ItemPhotos
+          project={project}
+          files={photos}
+          onFilesChange={setPhotos}
+          disabled={create.isPending}
+        />
         {message && <FormAlert focus>{message}</FormAlert>}
         <div className="flex flex-wrap justify-end gap-3">
           <Button disabled={create.isPending} onClick={onCancel}>
