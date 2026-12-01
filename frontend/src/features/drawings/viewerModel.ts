@@ -23,6 +23,17 @@ export const PIN_STATUSES = {
 } as const;
 export type PinStatus = keyof typeof PIN_STATUSES;
 
+// Zoom is relative to Fit to Screen (1 = 100%). The viewer zooms out to 25% (SRS 4.4.4).
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 8;
+const ZOOM_STEP = 1.25;
+export function zoomIn(zoom: number) {
+  return Math.min(MAX_ZOOM, zoom * ZOOM_STEP);
+}
+export function zoomOut(zoom: number) {
+  return Math.max(MIN_ZOOM, zoom / ZOOM_STEP);
+}
+
 export function fitScale(view: Size, content: Size) {
   return Math.max(
     0.001,

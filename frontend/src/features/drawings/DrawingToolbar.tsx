@@ -1,4 +1,5 @@
 import { Button } from '../../components/Button';
+import { MAX_ZOOM, MIN_ZOOM, zoomIn, zoomOut } from './viewerModel';
 
 export function DrawingToolbar({
   projectId,
@@ -36,8 +37,8 @@ export function DrawingToolbar({
       <div className="flex flex-wrap items-center gap-2">
         <Button
           aria-label="Zoom out"
-          disabled={zoom <= 0.5}
-          onClick={() => setZoom(Math.max(0.5, zoom / 1.25))}
+          disabled={zoom <= MIN_ZOOM}
+          onClick={() => setZoom(zoomOut(zoom))}
         >
           −
         </Button>
@@ -46,8 +47,8 @@ export function DrawingToolbar({
         </output>
         <Button
           aria-label="Zoom in"
-          disabled={zoom >= 8}
-          onClick={() => setZoom(Math.min(8, zoom * 1.25))}
+          disabled={zoom >= MAX_ZOOM}
+          onClick={() => setZoom(zoomIn(zoom))}
         >
           +
         </Button>

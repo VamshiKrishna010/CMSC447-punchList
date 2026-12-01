@@ -119,6 +119,26 @@ describe('Drawing viewer', () => {
     await user.selectOptions(screen.getByLabelText('Filter pins by priority'), 'high');
     expect(screen.queryByRole('button', { name: /Item 7, Water stain/ })).not.toBeInTheDocument();
   });
+  it('zooms out to 25% from the toolbar and the keyboard, then stops (SRS 4.4.4)', async () => {
+    await openViewer();
+    const user = userEvent.setup();
+    const zoomOut = screen.getByRole('button', { name: 'Zoom out' });
+    const zoom = screen.getByRole('status', { name: 'Drawing zoom' });
+    for (let step = 0; step < 3; step += 1) await user.click(zoomOut);
+    expect(zoom).toHaveTextContent('51%');
+    expect(zoomOut).not.toHaveAttribute('aria-disabled', 'true');
+    for (let step = 0; step < 4; step += 1) await user.click(zoomOut);
+    expect(zoom).toHaveTextContent('25%');
+    expect(zoomOut).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: 'Reset Zoom' }));
+    expect(zoom).toHaveTextContent('100%');
+    const canvas = screen.getByRole('region', { name: 'Interactive drawing canvas' });
+    canvas.focus();
+    for (let step = 0; step < 10; step += 1) await user.keyboard('-');
+    expect(zoom).toHaveTextContent('25%');
+    await user.keyboard('+');
+    expect(zoom).toHaveTextContent('31%');
+  });
   it('moves an existing pin and reads the new location back from the API', async () => {
     await openViewer();
     const user = userEvent.setup();

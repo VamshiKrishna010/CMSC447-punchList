@@ -14,7 +14,7 @@ import { PinLegend, PinMarker } from './PinMarker';
 import { PinDetails } from './PinDetails';
 import { PinPlacementDialog } from './PinPlacementDialog';
 import { CreateItemPanel } from './CreateItemPanel';
-import { drawingPoint, fitScale, isDrag } from './viewerModel';
+import { drawingPoint, fitScale, isDrag, zoomIn, zoomOut } from './viewerModel';
 import type { Point, Size } from './viewerModel';
 import './viewer.css';
 
@@ -377,11 +377,11 @@ function DrawingWorkspace({
             }
             if (event.key === '+' || event.key === '=') {
               event.preventDefault();
-              setZoom((value) => Math.min(8, value * 1.25));
+              setZoom(zoomIn);
             }
             if (event.key === '-') {
               event.preventDefault();
-              setZoom((value) => Math.max(0.5, value / 1.25));
+              setZoom(zoomOut);
             }
             const directions: Record<string, Point> = {
               ArrowLeft: { x: 50, y: 0 },
