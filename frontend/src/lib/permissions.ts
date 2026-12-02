@@ -25,8 +25,8 @@ export function can(role: ProjectRole, action: Action): boolean {
     case 'project.manage': case 'drawing.manage': case 'item.void': case 'export.run': return configuration.canManagePermissions;
     case 'item.create': case 'markup.create': return configuration.canCreateItems;
     case 'item.assign': return configuration.canAssignItems;
-    case 'item.status.any': case 'item.reopen': return configuration.canUpdateAllItems;
-    case 'item.close': return configuration.canCloseItems;
+    case 'item.status.any': return configuration.canUpdateAllItems;
+    case 'item.close': case 'item.reopen': return configuration.canCloseItems;
     case 'project.view': case 'item.status.assigned': case 'item.media_comment': case 'account.manage': return true;
     default: return false;
   }
@@ -65,8 +65,9 @@ export function projectPermissions(project?: Membership, userId?: string, item?:
     canViewItem: itemInProject && (canViewAllItems(project) || ownItem),
     canMarkReadyForReview: ownItem,
     canCloseItems: canCloseItems(project),
-    // SRS 4.9.4: only Power Collaborators and Admins reopen Completed items.
-    canReopenItems: itemInProject && roleAllows(project, 'canUpdateAllItems'),
+    // SCRUM-95: only Admins approve, reject, and reopen Closed items.
+    canReviewItems: itemInProject && canCloseItems(project),
+    canReopenItems: itemInProject && canCloseItems(project),
     canManagePermissions: canManagePermissions(project),
     canViewMembers: roleAllows(project, 'canViewMembers'),
     canViewDrawings: !!project && (project.my_role !== 'collaborator' || project.access?.can_view_drawings === true),

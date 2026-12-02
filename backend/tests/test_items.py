@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.models import ActivityHistory, Notification
+from app.models import ActivityHistory, Notification, RoleKey
 from app.services.dates import today
 
 
@@ -108,31 +108,149 @@ def test_assignee_must_be_project_member(client, world, create_item):
     assert response.status_code == 422 and response.json()["detail"]["code"] == "assignee_not_member"
 
 
-def test_status_workflow_and_completion(client, world, create_item):
-    h = world["h"]["admin"]
-    item = create_item(world["project"].id, world["drawing"]["id"], h)
-    assert status(client, item, "completed", {**h}, version=item["version"]).status_code == 200  # open -> completed
-    item = create_item(world["project"].id, world["drawing"]["id"], h)
-    started = status(client, item, "in_progress", h).json()
+def review(client, item, headers, **extra):
+    """Open -> In progress -> Ready for review, as the given user."""
+    started = status(client, item, "in_progress", headers)
+    assert started.status_code == 200, started.json()
+    submitted = status(client, started.json(), "ready_for_review", headers, **extra)
+    assert submitted.status_code == 200, submitted.json()
+    return submitted.json()
+
+
+def test_submit_for_review_then_admin_approves(client, world, create_item):
+    """SCRUM-89 scenarios 1, 2 and 7."""
+    admin, collab = world["h"]["admin"], world["h"]["collab"]
+    collab_id = str(world["users"]["collab"].id)
+    item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=collab_id)
+    started = status(client, item, "in_progress", collab).json()
     assert started["pin"]["color"] == "#EAB308"
-    back = status(client, started, "open", h)  # in progress -> open is not a valid move
+    back = status(client, started, "open", collab)  # in progress -> open is not a valid move
     assert back.status_code == 422 and back.json()["detail"]["code"] == "invalid_transition"
-    done = status(client, started, "completed", h, note="Replaced trap").json()
-    assert done["status"] == "completed" and done["completed_at"] and done["pin"]["color"] == "#16A34A"
-    comments = client.get(item_url(item, "/comments"), headers=h).json()
+    submitted = status(client, started, "ready_for_review", collab, note="Replaced trap").json()
+    assert submitted["status"] == "ready_for_review" and submitted["submitted_at"]
+    assert submitted["pin"]["color"] == "#2563EB" and submitted["completed_at"] is None
+    comments = client.get(item_url(item, "/comments"), headers=admin).json()
     assert comments[-1]["body"] == "Completion note: Replaced trap"
+    listed = client.get(f"/api/projects/{world['project'].id}/punch-items", headers=admin).json()["items"]
+    assert [i["status"] for i in listed] == ["ready_for_review"]
+
+    closed = status(client, submitted, "closed", admin).json()
+    assert closed["status"] == "closed" and closed["completed_at"] and closed["pin"]["color"] == "#6B7280"
+    assert closed["closed_by"]["id"] == str(world["users"]["admin"].id)
+    assert closed["assignee_id"] == collab_id  # stays visible and assigned
 
 
-def test_reopen_requires_reason_saved_as_comment(client, world, create_item):
+def test_open_item_can_be_submitted_directly(client, world, create_item):
     h = world["h"]["power"]
     item = create_item(world["project"].id, world["drawing"]["id"], h)
-    done = status(client, item, "completed", h).json()
-    missing = status(client, done, "open", h)
+    assert status(client, item, "ready_for_review", h).json()["status"] == "ready_for_review"
+
+
+def test_admin_rejects_with_a_reason(client, world, create_item):
+    """SCRUM-89 scenarios 3 and 4."""
+    admin = world["h"]["admin"]
+    collab_id = str(world["users"]["collab"].id)
+    item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=collab_id)
+    submitted = review(client, item, world["h"]["collab"])
+    missing = status(client, submitted, "in_progress", admin, reason="  ")
     assert missing.status_code == 422 and missing.json()["detail"]["code"] == "reason_required"
-    reopened = status(client, done, "open", h, reason="Still leaking").json()
-    assert reopened["status"] == "open" and reopened["completed_at"] is None
-    assert client.get(item_url(item, "/comments"), headers=h).json()[-1]["body"] == "Reopened: Still leaking"
-    assert history_actions(client, item, h)[0] == "Reopened"
+    assert client.get(item_url(item), headers=admin).json()["status"] == "ready_for_review"
+    rejected = status(client, submitted, "in_progress", admin, reason="Trap still drips").json()
+    assert rejected["status"] == "in_progress" and rejected["submitted_at"] is None
+    assert rejected["assignee_id"] == collab_id
+    comments = client.get(item_url(item, "/comments"), headers=admin).json()
+    assert comments[-1]["body"] == "Rejected: Trap still drips"
+
+
+@pytest.mark.parametrize("start", ["open", "in_progress"])
+def test_an_item_cannot_skip_review(client, world, create_item, start):
+    """SCRUM-89 scenarios 5 and 6: only a Ready for review item can be closed."""
+    h = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], h)
+    if start == "in_progress":
+        item = status(client, item, "in_progress", h).json()
+    response = status(client, item, "closed", h)
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "invalid_transition"
+    assert client.get(item_url(item), headers=h).json()["status"] == start
+
+
+@pytest.mark.parametrize("role", ["power", "collab"])
+def test_only_admins_approve_or_reject(client, world, create_item, role):
+    """SCRUM-95 scenarios 2 and 3, even on the Collaborator's own item."""
+    admin = world["h"]["admin"]
+    collab_id = str(world["users"]["collab"].id)
+    item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=collab_id)
+    submitted = review(client, item, world["h"]["collab"])
+    for new, extra in (("closed", {}), ("in_progress", {"reason": "no"})):
+        response = status(client, submitted, new, world["h"][role], **extra)
+        assert response.status_code == 403, (new, response.json())
+    assert client.get(item_url(item), headers=admin).json()["status"] == "ready_for_review"
+
+
+def test_permissions_come_from_the_role_on_that_project(client, world, create_item, make_project):
+    """SCRUM-95 scenario 4: an Admin elsewhere is only a Collaborator here."""
+    collab_user = world["users"]["collab"]
+    make_project({collab_user: RoleKey.admin}, name="Collab runs this one")
+    admin = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=str(collab_user.id))
+    submitted = review(client, item, world["h"]["collab"])
+    assert status(client, submitted, "closed", world["h"]["collab"]).status_code == 403
+
+
+def test_who_can_submit_for_review(client, world, create_item):
+    """SCRUM-95 scenario 5."""
+    admin = world["h"]["admin"]
+    collab_id = str(world["users"]["collab"].id)
+    for role in ("admin", "power"):
+        item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=collab_id)
+        assert review(client, item, world["h"][role])["status"] == "ready_for_review"
+    not_mine = create_item(
+        world["project"].id, world["drawing"]["id"], admin, assignee_id=str(world["users"]["power"].id)
+    )
+    started = status(client, not_mine, "in_progress", admin).json()
+    # A Collaborator who is not the assignee can't even see the item (BR-05 visibility).
+    assert status(client, started, "ready_for_review", world["h"]["collab"]).status_code == 404
+
+
+def test_closed_items_lock_for_everyone_but_an_admin_reopen(client, world, create_item):
+    """SCRUM-89 scenario 8 and SCRUM-95 scenario 6."""
+    admin, collab = world["h"]["admin"], world["h"]["collab"]
+    collab_id = str(world["users"]["collab"].id)
+    item = create_item(world["project"].id, world["drawing"]["id"], admin, assignee_id=collab_id)
+    closed = status(client, review(client, item, collab), "closed", admin).json()
+    for role in ("collab", "power"):
+        for new in ("open", "in_progress", "ready_for_review"):
+            response = status(client, closed, new, world["h"][role], reason="x")
+            assert response.status_code == 403, (role, new)
+    missing = status(client, closed, "open", admin)
+    assert missing.status_code == 422 and missing.json()["detail"]["code"] == "reason_required"
+    reopened = status(client, closed, "open", admin, reason="Still leaking").json()
+    assert reopened["status"] == "open" and reopened["completed_at"] is None and reopened["closed_by"] is None
+    assert reopened["pin"]["color"] == "#DC2626"
+    comments = client.get(item_url(item, "/comments"), headers=admin).json()
+    assert comments[-1]["body"] == "Reopened: Still leaking"
+    assert history_actions(client, item, admin)[0] == "Reopened"
+
+
+def test_stale_approve_is_not_saved_over_a_newer_change(client, world, create_item):
+    """SCRUM-89 scenario 9."""
+    admin = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], admin)
+    submitted = review(client, item, admin)
+    rejected = status(client, submitted, "in_progress", admin, reason="Redo").json()
+    stale = status(client, submitted, "closed", admin)
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "version_conflict"
+    assert client.get(item_url(item), headers=admin).json()["status"] == rejected["status"] == "in_progress"
+
+
+def test_review_actions_need_membership_and_login(client, world, create_item):
+    """SCRUM-95 scenarios 7 and 8."""
+    admin = world["h"]["admin"]
+    item = create_item(world["project"].id, world["drawing"]["id"], admin)
+    submitted = review(client, item, admin)
+    assert status(client, submitted, "closed", world["h"]["other"]).status_code in (403, 404)
+    assert status(client, submitted, "closed", {}).status_code == 401
+    assert client.get(item_url(item), headers=admin).json()["status"] == "ready_for_review"
 
 
 def test_collaborator_updates_only_items_assigned_to_them(client, world, create_item):
@@ -142,8 +260,8 @@ def test_collaborator_updates_only_items_assigned_to_them(client, world, create_
     other = create_item(world["project"].id, world["drawing"]["id"], admin)
     assert status(client, mine, "in_progress", world["h"]["collab"]).status_code == 200
     assert status(client, other, "in_progress", world["h"]["collab"]).status_code == 404
-    done = status(client, {**mine, "version": mine["version"] + 1}, "completed", world["h"]["collab"]).json()
-    assert status(client, done, "open", world["h"]["collab"], reason="x").status_code == 403  # cannot reopen
+    done = status(client, {**mine, "version": mine["version"] + 1}, "ready_for_review", world["h"]["collab"])
+    assert done.json()["status"] == "ready_for_review"
 
 
 def test_optimistic_locking_rejects_stale_saves(client, world, create_item):
@@ -233,7 +351,14 @@ def test_overdue_flag_counts_and_my_items_order(client, world, create_item, db):
     db.commit()
     assert client.get(item_url(late), headers=h).json()["is_overdue"] is True
     summary = client.get("/api/projects", headers=h).json()[0]["counts"]
-    assert summary == {"open": 2, "in_progress": 0, "completed": 0, "overdue": 1, "total": 2}
+    assert summary == {
+        "open": 2,
+        "in_progress": 0,
+        "ready_for_review": 0,
+        "closed": 0,
+        "overdue": 1,
+        "total": 2,
+    }
     mine = client.get("/api/me/punch-items?status=open,in_progress", headers=world["h"]["collab"]).json()
     assert [i["title"] for i in mine] == ["Late", "Due later"]  # overdue first (SRS 4.11.4)
     assert later["is_overdue"] is False
@@ -345,14 +470,15 @@ def test_archived_project_is_read_only(client, world, create_item):
     )
 
 
-def test_completed_item_must_be_reopened_before_reassigning(client, world, create_item):
+def test_closed_item_must_be_reopened_before_any_edit(client, world, create_item):
+    """SCRUM-100 scenario 7: no detail edits or reassignment while Closed."""
     h = world["h"]["admin"]
     item = create_item(world["project"].id, world["drawing"]["id"], h)
-    done = status(client, item, "completed", h).json()
-    response = client.patch(
-        item_url(item), json={"version": done["version"], "assignee_id": str(world["users"]["collab"].id)}, headers=h
-    )
-    assert response.status_code == 409 and response.json()["detail"]["code"] == "item_completed"
+    closed = status(client, review(client, item, h), "closed", h).json()
+    for change in ({"title": "New title"}, {"assignee_id": str(world["users"]["collab"].id)}):
+        response = client.patch(item_url(item), json={"version": closed["version"], **change}, headers=h)
+        assert response.status_code == 409 and response.json()["detail"]["code"] == "item_closed"
+    assert client.get(item_url(item), headers=h).json()["title"] == closed["title"]
 
 
 def test_viewer_creates_item_and_pin_in_one_request(client, world, upload_drawing, db):

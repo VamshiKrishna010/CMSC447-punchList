@@ -31,13 +31,17 @@ def test_summary_report_csv(client, world, create_item):
     h = world["h"]["admin"]
     create_item(world["project"].id, world["drawing"]["id"], h, title="Cracked tile", category="finishes")
     second = create_item(world["project"].id, world["drawing"]["id"], h, title="Exit sign dark", category="electrical")
-    client.patch(f"/api/punch-items/{second['id']}/status", json={"version": 1, "status": "completed"}, headers=h)
+    for version, new in enumerate(("ready_for_review", "closed"), start=1):
+        response = client.patch(
+            f"/api/punch-items/{second['id']}/status", json={"version": version, "status": new}, headers=h
+        )
+        assert response.status_code == 200, response.text
     job = start(client, world, kind="summary", format="csv")
     assert job.status_code == 202
     status, data = download(client, world, job.json())
     text = data.decode("utf-8-sig")
     assert "Generated" in text and "by Ada Admin" in text  # BR-13
-    assert "Percent completed,50.0" in text
+    assert "Percent closed,50.0" in text
     assert "1,Cracked tile,A-101 First Floor" in text and "2,Exit sign dark" in text
     assert status["item_count"] == 2
     log = client.get(f"/api/projects/{world['project'].id}/activity?action=Exported", headers=h).json()

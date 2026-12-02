@@ -17,7 +17,8 @@ def test_work_trends_replays_assignment_history(client, world, create_item, db):
     collab = world["users"]["collab"]
     member = db.scalar(select(ProjectMember).where(ProjectMember.user_id == world["users"]["admin"].id))
     project_id = world["project"].id
-    # One item assigned five days ago and completed two days ago; one assigned today.
+    # One item assigned five days ago and completed two days ago (history from before the review
+    # workflow says "completed"); one assigned today.
     old = create_item(project_id, world["drawing"]["id"], h, title="Old")
     db.add_all(
         [
@@ -40,7 +41,7 @@ def test_work_trends_replays_assignment_history(client, world, create_item, db):
         ]
     )
     record = db.get(PunchItem, uuid.UUID(old["id"]))
-    record.status = "completed"
+    record.status = "closed"
     db.commit()
     create_item(project_id, world["drawing"]["id"], h, title="New", assignee_id=str(collab.id))
     points = client.get("/api/me/work-trends?days=14", headers=world["h"]["collab"]).json()["points"]
@@ -131,7 +132,7 @@ def test_frontend_contract_shapes(client, world, create_item):
         "thumbnail_url",
         "updated_at",
     }
-    assert set(project["counts"]) == {"open", "in_progress", "completed", "overdue", "total"}
+    assert set(project["counts"]) == {"open", "in_progress", "ready_for_review", "closed", "overdue", "total"}
     assert project["updated_at"].endswith("Z")
     assigned = client.get("/api/me/punch-items?status=open,in_progress", headers=h).json()[0]
     assert set(assigned) == {

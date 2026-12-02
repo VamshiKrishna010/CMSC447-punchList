@@ -14,9 +14,10 @@ function daysBetween(fromISO: string, toISO: string): number {
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
 }
 
-/** SRS BR "Due Dates": overdue when the due date has passed and status is not Completed. Due today is not overdue. */
+/** SRS BR "Due Dates": overdue when the due date has passed and the work is unfinished (Open or
+ * In progress). Items waiting for review or closed are never overdue. Due today is not overdue. */
 export function isOverdue(dueDate: string | null, status: ItemStatus, today: Date = new Date()): boolean {
-  if (!dueDate || status === 'completed') return false;
+  if (!dueDate || (status !== 'open' && status !== 'in_progress')) return false;
   return daysBetween(dueDate, toISODate(today)) > 0;
 }
 

@@ -2,7 +2,8 @@ import type { ProjectSummary } from '../../lib/types';
 
 export function CloseoutBar({ counts }: { counts: ProjectSummary['counts'] }) {
   const segments = [
-    { count: counts.completed, color: 'bg-done' },
+    { count: counts.closed, color: 'bg-closed' },
+    { count: counts.ready_for_review, color: 'bg-review' },
     { count: counts.in_progress, color: 'bg-progress' },
     { count: counts.open, color: 'bg-open' },
   ];
@@ -22,7 +23,7 @@ export function CloseoutBar({ counts }: { counts: ProjectSummary['counts'] }) {
         </div>
       )}
       <p className="t-label text-graphite">
-        {counts.total ? `${counts.completed} of ${counts.total} completed` : 'No items yet'}
+        {counts.total ? `${counts.closed} of ${counts.total} closed` : 'No items yet'}
       </p>
     </div>
   );

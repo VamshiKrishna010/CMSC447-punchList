@@ -18,7 +18,7 @@ export function ProjectTile({
     <Link
       to={`/projects/${project.id}`}
       className="flex h-full min-w-0 flex-col overflow-hidden rounded-tile border border-rule bg-paper hover:border-ink"
-      aria-label={`${project.name}, ${project.location ?? 'No location'}. Your role: ${ROLE_LABEL[project.my_role]}. ${counts.open} open, ${counts.in_progress} in progress, ${counts.overdue} overdue. ${counts.completed} of ${counts.total} completed.`}
+      aria-label={`${project.name}, ${project.location ?? 'No location'}. Your role: ${ROLE_LABEL[project.my_role]}. ${counts.open} open, ${counts.in_progress} in progress, ${counts.overdue} overdue. ${counts.closed} of ${counts.total} closed.`}
     >
       {showThumbnail &&
         (projectPermissions(project).canViewDrawings ? (

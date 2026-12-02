@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/Button';
@@ -19,6 +19,20 @@ export function ProjectStatusBadge({ archived }: { archived: boolean }) {
     </span>
   );
 }
+// SCRUM-121: Admins see how many items wait for their review; selecting it lists exactly those.
+// Power Collaborators and Collaborators can't approve, so they don't see the count.
+export function PendingReviewLink({ project, count }: { project: ProjectSummary; count: number }) {
+  if (!projectPermissions(project).canCloseItems) return null;
+  return (
+    <Link
+      className="pending-review-link"
+      to={`/projects/${project.id}/items?status=ready_for_review`}
+      aria-label={`${count} Pending Review. Show these items.`}
+    >
+      <span className="t-count">{count}</span> Pending Review
+    </Link>
+  );
+}
 export function ProjectCard({ project }: { project: ProjectSummary }) {
   const permissions = projectPermissions(project);
   const members = useMembers(project.id, permissions.canViewMembers);
@@ -27,7 +41,8 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
     ? {
         open: work.data.filter((item) => item.status === 'open').length,
         in_progress: work.data.filter((item) => item.status === 'in_progress').length,
-        completed: work.data.filter((item) => item.status === 'completed').length,
+        ready_for_review: work.data.filter((item) => item.status === 'ready_for_review').length,
+        closed: work.data.filter((item) => item.status === 'closed').length,
         overdue: work.data.filter((item) => isOverdue(item.due_date, item.status)).length,
         total: work.data.length,
       }
@@ -48,6 +63,7 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
       )}
       <div className="project-card-meta">
         <ProjectStatusBadge archived={project.is_archived} />
+        {counts && <PendingReviewLink project={project} count={counts.ready_for_review} />}
         <p>
           {!permissions.canViewMembers
             ? 'Member count restricted'

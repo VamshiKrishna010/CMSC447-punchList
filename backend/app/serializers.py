@@ -79,7 +79,7 @@ def project_counts(db: Session, memberships: list[ProjectMember]) -> dict[uuid.U
     items assigned to them, the same items the item list shows them."""
     project_ids = [member.project_id for member in memberships]
     result: dict[uuid.UUID, dict[str, int]] = defaultdict(
-        lambda: {"open": 0, "in_progress": 0, "completed": 0, "overdue": 0, "total": 0}
+        lambda: {"open": 0, "in_progress": 0, "ready_for_review": 0, "closed": 0, "overdue": 0, "total": 0}
     )
     if memberships:
         visible = (PunchItem.project_id.in_(project_ids), PunchItem.is_voided.is_(False), scope_clause(memberships))
@@ -154,6 +154,15 @@ def project_summaries(db: Session, memberships: list[ProjectMember]) -> list[Pro
     return out
 
 
+# Pin colors the viewer draws: red, yellow, blue (waiting for review), gray (closed).
+PIN_COLOR = {
+    ItemStatus.open: "#DC2626",
+    ItemStatus.in_progress: "#EAB308",
+    ItemStatus.ready_for_review: "#2563EB",
+    ItemStatus.closed: "#6B7280",
+}
+
+
 def pin_out(item: PunchItem | None, pin) -> PinOut:
     return PinOut(
         id=pin.id,
@@ -161,11 +170,7 @@ def pin_out(item: PunchItem | None, pin) -> PinOut:
         page_number=pin.page_number,
         x=float(pin.x_position),
         y=float(pin.y_position),
-        color={ItemStatus.open: "#DC2626", ItemStatus.in_progress: "#EAB308", ItemStatus.completed: "#16A34A"}[
-            item.status
-        ]
-        if item
-        else pin.color,
+        color=PIN_COLOR[item.status] if item else pin.color,
         punch_item_id=item.id if item else None,
         item_number=item.item_number if item else None,
         status=item.status if item else None,
@@ -206,7 +211,9 @@ def items_out(db: Session, items: list[PunchItem]) -> list[ItemOut]:
             created_by=person_out(item.creator),
             created_at=item.created_at,
             updated_at=item.updated_at,
+            submitted_at=item.submitted_at,
             completed_at=item.completed_at,
+            closed_by=person_out(item.closer) if item.closer else None,
             version=item.version,
             is_voided=item.is_voided,
             void_reason=item.void_reason,

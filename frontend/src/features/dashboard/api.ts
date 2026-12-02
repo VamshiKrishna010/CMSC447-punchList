@@ -24,7 +24,8 @@ export const projectSchema = z.object({
   counts: z.object({
     open: z.number().int().nonnegative(),
     in_progress: z.number().int().nonnegative(),
-    completed: z.number().int().nonnegative(),
+    ready_for_review: z.number().int().nonnegative(),
+    closed: z.number().int().nonnegative(),
     overdue: z.number().int().nonnegative(),
     total: z.number().int().nonnegative(),
   }),
@@ -38,7 +39,7 @@ export const assignedSchema = z.object({
   project_name: z.string(),
   item_number: z.number().int(),
   title: z.string(),
-  status: z.enum(['open', 'in_progress', 'completed']),
+  status: z.enum(['open', 'in_progress', 'ready_for_review', 'closed']),
   priority: z.enum(['low', 'medium', 'high', 'critical']),
   category: z.enum([
     'architectural',
@@ -186,6 +187,6 @@ export function cardLinks(summary: Dashboard['summary']) {
     assigned_to_me: '/items?assignee=me&status=open,in_progress',
     overdue: '/items?overdue=true',
     due_soon: '/items?due=soon',
-    completed_this_week: `/items?status=completed&completed_from=${summary.week_start}`,
+    completed_this_week: `/items?status=closed&completed_from=${summary.week_start}`,
   };
 }

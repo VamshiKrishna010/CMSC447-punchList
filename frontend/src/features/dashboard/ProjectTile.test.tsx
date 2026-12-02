@@ -27,13 +27,20 @@ describe('Project tile', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText('Admin')).toBeInTheDocument();
-    expect(screen.getByText('11 of 24 completed')).toBeInTheDocument();
+    expect(screen.getByText('11 of 24 closed')).toBeInTheDocument();
     expect(screen.getByRole('link')).toHaveAccessibleName(/9 open, 4 in progress, 3 overdue/);
     expect(container.querySelector('.hazard-fine')).toBeInTheDocument();
   });
   it('omits the square when not overdue and shows no items yet', () => {
     const project = projectsFor('dana')[3];
-    project.counts = { open: 0, in_progress: 0, completed: 0, overdue: 0, total: 0 };
+    project.counts = {
+      open: 0,
+      in_progress: 0,
+      ready_for_review: 0,
+      closed: 0,
+      overdue: 0,
+      total: 0,
+    };
     const { container } = render(
       <MemoryRouter>
         <ProjectTile project={project} />

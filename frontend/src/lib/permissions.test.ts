@@ -11,7 +11,7 @@ const cases: [Action, boolean, boolean, boolean][] = [
   ['item.assign', true, true, false],
   ['item.status.any', true, true, false],
   ['item.status.assigned', true, true, true],
-  ['item.reopen', true, true, false],
+  ['item.reopen', true, false, false],
   ['item.media_comment', true, true, true],
   ['markup.create', true, true, false],
   ['item.void', true, false, false],

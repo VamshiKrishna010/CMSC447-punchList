@@ -5,7 +5,7 @@ import { api } from '../../lib/apiClient';
 import { useAuth } from '../auth/AuthContext';
 import type { ItemStatus, Priority, ProjectRole } from '../../lib/types';
 
-const status = z.enum(['open', 'in_progress', 'completed']);
+const status = z.enum(['open', 'in_progress', 'ready_for_review', 'closed']);
 const role = z.enum(['admin', 'power_collaborator', 'collaborator']);
 export const categories = [
   'architectural',
@@ -44,7 +44,9 @@ export const itemSchema = z.object({
   created_by: personSchema,
   created_at: z.iso.datetime(),
   updated_at: z.iso.datetime(),
+  submitted_at: z.iso.datetime().nullable().optional(),
   completed_at: z.iso.datetime().nullable(),
+  closed_by: personSchema.nullable().optional(),
   version: z.number().int(),
   is_voided: z.boolean(),
   void_reason: z.string().nullable(),

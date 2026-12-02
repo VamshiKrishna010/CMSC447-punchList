@@ -30,7 +30,7 @@ export function projectHandlers({ path, currentUser, error, pause }: Deps) {
         is_archived: false,
         my_role: 'admin',
         access: { can_view_drawings: true, can_read_reports: true },
-        counts: { open: 0, in_progress: 0, completed: 0, overdue: 0, total: 0 },
+        counts: { open: 0, in_progress: 0, ready_for_review: 0, closed: 0, overdue: 0, total: 0 },
         thumbnail_url: null,
         updated_at: new Date().toISOString(),
       };

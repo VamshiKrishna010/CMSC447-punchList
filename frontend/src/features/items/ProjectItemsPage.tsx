@@ -51,6 +51,21 @@ export function ProjectItemsPage({ project }: { project: ProjectSummary }) {
           )
         }
       />
+      {/* SCRUM-121: Admins see how many items wait for their review, one click from the list. */}
+      {projectPermissions(project).canCloseItems && (
+        <p className="mb-4">
+          <button
+            type="button"
+            className="pending-review-link"
+            aria-pressed={filters.status === 'ready_for_review'}
+            onClick={() =>
+              update('status', filters.status === 'ready_for_review' ? '' : 'ready_for_review')
+            }
+          >
+            <span className="t-count">{project.counts.ready_for_review}</span> Pending Review
+          </button>
+        </p>
+      )}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           Search items

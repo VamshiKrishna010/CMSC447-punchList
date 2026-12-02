@@ -8,7 +8,7 @@ export const pinSchema = z.object({
   y: z.number().min(0).max(1),
   punch_item_id: z.string().nullable(),
   item_number: z.number().int().nullable(),
-  status: z.enum(['open', 'in_progress', 'completed', 'ready_for_review', 'closed']).nullable(),
+  status: z.enum(['open', 'in_progress', 'ready_for_review', 'closed']).nullable(),
   is_overdue: z.boolean(),
 });
 export type DrawingPin = z.infer<typeof pinSchema>;
@@ -18,8 +18,7 @@ export const PIN_STATUSES = {
   open: { label: 'Open', color: '#DC2626', symbol: '○', text: '#FFFFFF' },
   in_progress: { label: 'In Progress', color: '#EAB308', symbol: '◐', text: '#000000' },
   ready_for_review: { label: 'Ready for Review', color: '#2563EB', symbol: '◇', text: '#FFFFFF' },
-  closed: { label: 'Closed', color: '#16A34A', symbol: '✓', text: '#000000' },
-  completed: { label: 'Completed', color: '#16A34A', symbol: '✓', text: '#000000' },
+  closed: { label: 'Closed', color: '#6B7280', symbol: '✓', text: '#FFFFFF' },
 } as const;
 export type PinStatus = keyof typeof PIN_STATUSES;
 

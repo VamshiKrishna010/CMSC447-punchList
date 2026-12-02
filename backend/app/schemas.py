@@ -142,7 +142,8 @@ class UserSummary(Model):
 class ProjectCounts(BaseModel):
     open: int
     in_progress: int
-    completed: int
+    ready_for_review: int  # the Pending Review count Admins see (SCRUM-121)
+    closed: int
     overdue: int
     total: int
 
@@ -423,8 +424,8 @@ class ItemPatch(StrictModel):
 class StatusChangeIn(StrictModel):
     version: int
     status: ItemStatus
-    reason: str | None = Field(default=None, max_length=1000)  # required to reopen (SRS 4.9.4)
-    note: str | None = Field(default=None, max_length=1000)  # optional completion note (4.9.3)
+    reason: str | None = Field(default=None, max_length=1000)  # required to reject or reopen
+    note: str | None = Field(default=None, max_length=1000)  # optional note on Submit for Review (4.9.3)
 
 
 class VoidIn(StrictModel):
@@ -459,7 +460,9 @@ class ItemOut(BaseModel):
     created_by: PersonOut
     created_at: datetime
     updated_at: datetime
-    completed_at: datetime | None
+    submitted_at: datetime | None  # last Submit for Review (SCRUM-89)
+    completed_at: datetime | None  # when an Admin approved and closed it
+    closed_by: PersonOut | None
     version: int
     is_voided: bool
     void_reason: str | None
@@ -602,8 +605,8 @@ class DashboardSummary(BaseModel):
     assigned_to_me: int  # assignee=me&status=open,in_progress
     my_overdue: int  # assignee=me&overdue=true
     overdue: int  # overdue=true (BR-07)
-    due_soon: int  # due=soon: due today or tomorrow, not Completed
-    completed_this_week: int  # status=completed&completed_from=week_start
+    due_soon: int  # due=soon: due today or tomorrow, Open or In progress
+    completed_this_week: int  # status=closed&completed_from=week_start
     week_start: date
 
 

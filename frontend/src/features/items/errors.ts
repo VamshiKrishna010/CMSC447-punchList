@@ -4,10 +4,10 @@ import { ApiError } from '../../lib/apiClient';
 const COPY: Record<string, string> = {
   version_conflict: 'Someone else changed this item. The latest version is shown. Try again.',
   invalid_transition: "That status change isn't allowed from the item's current status.",
-  reason_required: 'Enter a reason for reopening the item.',
+  reason_required: 'Enter a reason.',
   due_date_past: 'Due date cannot be in the past.',
   assignee_not_member: 'Choose an assignee who is a member of this project.',
-  item_completed: 'Reopen the item before reassigning it.',
+  item_closed: 'This item is closed. An Admin must reopen it before it can be changed.',
   item_voided: 'This item is voided and can’t be changed.',
   project_archived: 'This project is archived and read-only.',
   forbidden: 'Your project role does not allow this action.',

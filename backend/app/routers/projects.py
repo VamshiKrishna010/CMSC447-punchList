@@ -319,7 +319,7 @@ def remove_member(project_id: uuid.UUID, member_id: uuid.UUID, user: CurrentUser
     if member.role == RoleKey.admin and _admin_count(db, ctx.project.id) <= 1:
         raise ApiError(409, "last_admin", "A project needs at least one Admin.")
     items = db.scalars(
-        select(PunchItem).where(PunchItem.assigned_to == member.id, PunchItem.status != ItemStatus.completed)
+        select(PunchItem).where(PunchItem.assigned_to == member.id, PunchItem.status != ItemStatus.closed)
     ).all()
     for item in items:
         activity.log(

@@ -114,16 +114,24 @@ export function projectsFor(userId: string): ProjectSummary[] {
           ? {
               open: own.filter((item) => item.status === 'open').length,
               in_progress: own.filter((item) => item.status === 'in_progress').length,
-              completed: own.filter((item) => item.status === 'completed').length,
+              ready_for_review: own.filter((item) => item.status === 'ready_for_review').length,
+              closed: own.filter((item) => item.status === 'closed').length,
               overdue: own.filter(
                 (item) =>
                   item.due_date &&
                   item.due_date < toISODate(new Date()) &&
-                  item.status !== 'completed',
+                  (item.status === 'open' || item.status === 'in_progress'),
               ).length,
               total: own.length,
             }
-          : { open, in_progress, completed, overdue, total: open + in_progress + completed };
+          : {
+              open,
+              in_progress,
+              ready_for_review: 0,
+              closed: completed,
+              overdue,
+              total: open + in_progress + completed,
+            };
       return [
         {
           id,

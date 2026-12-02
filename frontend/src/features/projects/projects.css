@@ -59,6 +59,23 @@
   color: var(--color-graphite);
   background: var(--color-canvas);
 }
+/* SCRUM-121: Admin-only link to the items waiting for review. */
+.pending-review-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 44px;
+  align-content: center;
+  padding: 10px 12px;
+  border-radius: 20px;
+  font-weight: 600;
+  color: var(--color-review-ink);
+  background: var(--color-review-wash);
+  text-decoration: none;
+}
+.pending-review-link:hover {
+  text-decoration: underline;
+}
 .project-list-filters {
   display: flex;
   flex-wrap: wrap;

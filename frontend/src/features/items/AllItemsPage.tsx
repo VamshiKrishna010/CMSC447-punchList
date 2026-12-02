@@ -13,10 +13,11 @@ import { useVisibleItems } from './api';
 const selectClass = 'min-h-11 rounded-control border border-field bg-paper px-3';
 const STATUS_OPTIONS = [
   ['', 'All statuses'],
-  ['open,in_progress', 'Not completed'],
+  ['open,in_progress', 'Open or in progress'],
   ['open', STATUS_LABEL.open],
   ['in_progress', STATUS_LABEL.in_progress],
-  ['completed', STATUS_LABEL.completed],
+  ['ready_for_review', STATUS_LABEL.ready_for_review],
+  ['closed', STATUS_LABEL.closed],
 ] as const;
 
 // Items across all of my active projects (SRS 4.11). Each Dashboard card opens this page

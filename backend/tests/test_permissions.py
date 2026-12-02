@@ -17,14 +17,26 @@ def scene(world, client, create_item):
     return {**world, "mine": mine, "unassigned": unassigned}
 
 
-def _completed(client, scene, item):
+def _move(client, scene, item, *statuses):
+    """Walk an item through statuses as the Admin and return its latest state."""
     headers = scene["h"]["admin"]
-    client.patch(
-        f"/api/punch-items/{item['id']}/status",
-        json={"version": item["version"], "status": "completed"},
-        headers=headers,
-    )
+    for status in statuses:
+        current = client.get(f"/api/punch-items/{item['id']}", headers=headers).json()
+        response = client.patch(
+            f"/api/punch-items/{item['id']}/status",
+            json={"version": current["version"], "status": status},
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
     return client.get(f"/api/punch-items/{item['id']}", headers=headers).json()
+
+
+# Actions on an item that must first be in a given state: the status path to get there.
+SETUP = {
+    "approve item": ("ready_for_review",),
+    "reject item": ("ready_for_review",),
+    "reopen closed item": ("ready_for_review", "closed"),
+}
 
 
 ACTIONS = {
@@ -102,13 +114,29 @@ ACTIONS = {
         ),
         {"admin", "power", "collab"},
     ),
-    "reopen completed item": (
+    "approve item": (
+        lambda c, s, h: c.patch(
+            f"/api/punch-items/{s['done']['id']}/status",
+            json={"version": s["done"]["version"], "status": "closed"},
+            headers=h,
+        ),
+        {"admin"},
+    ),
+    "reject item": (
+        lambda c, s, h: c.patch(
+            f"/api/punch-items/{s['done']['id']}/status",
+            json={"version": s["done"]["version"], "status": "in_progress", "reason": "Redo"},
+            headers=h,
+        ),
+        {"admin"},
+    ),
+    "reopen closed item": (
         lambda c, s, h: c.patch(
             f"/api/punch-items/{s['done']['id']}/status",
             json={"version": s["done"]["version"], "status": "open", "reason": "Not fixed"},
             headers=h,
         ),
-        {"admin", "power"},
+        {"admin"},
     ),
     "comment": (
         lambda c, s, h: c.post(f"/api/punch-items/{s['unassigned']['id']}/comments", json={"body": "Hi"}, headers=h),
@@ -146,7 +174,7 @@ ACTIONS = {
 @pytest.mark.parametrize("role", ROLES)
 @pytest.mark.parametrize("action", list(ACTIONS))
 def test_permission_matrix(client, scene, action, role):
-    scene["done"] = _completed(client, scene, scene["unassigned"]) if action == "reopen completed item" else None
+    scene["done"] = _move(client, scene, scene["unassigned"], *SETUP[action]) if action in SETUP else None
     call, allowed = ACTIONS[action]
     response = call(client, scene, scene["h"][role])
     if role == "collab" and action in {
@@ -154,7 +182,9 @@ def test_permission_matrix(client, scene, action, role):
         "move pin",
         "assign item",
         "status of unassigned item",
-        "reopen completed item",
+        "approve item",
+        "reject item",
+        "reopen closed item",
         "comment",
         "add photo",
         "void item",
@@ -239,7 +269,7 @@ def test_outsider_cannot_reach_any_project_resource_by_id(client, scene, db):
         ),
         client.get(f"/api/punch-items/{item['id']}", headers=h),
         client.patch(f"/api/punch-items/{item['id']}", json={"version": 1, "title": "x"}, headers=h),
-        client.patch(f"/api/punch-items/{item['id']}/status", json={"version": 1, "status": "completed"}, headers=h),
+        client.patch(f"/api/punch-items/{item['id']}/status", json={"version": 1, "status": "closed"}, headers=h),
         client.get(f"/api/punch-items/{item['id']}/history", headers=h),
         client.get(f"/api/punch-items/{item['id']}/comments", headers=h),
         client.patch(f"/api/comments/{comment['id']}", json={"body": "x"}, headers=h),

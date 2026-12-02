@@ -12,7 +12,10 @@ const item = (n: number, due: string | null, status: AssignedItem['status'] = 'o
 describe('isOverdue', () => {
   it('is false on the due date itself', () => expect(isOverdue('2026-10-09', 'open', TODAY)).toBe(false));
   it('is true the day after', () => expect(isOverdue('2026-10-08', 'in_progress', TODAY)).toBe(true));
-  it('is never true for completed items', () => expect(isOverdue('2026-10-01', 'completed', TODAY)).toBe(false));
+  it('is never true for items in review or closed', () => {
+    expect(isOverdue('2026-10-01', 'ready_for_review', TODAY)).toBe(false);
+    expect(isOverdue('2026-10-01', 'closed', TODAY)).toBe(false);
+  });
   it('is false without a due date', () => expect(isOverdue(null, 'open', TODAY)).toBe(false));
 });
 

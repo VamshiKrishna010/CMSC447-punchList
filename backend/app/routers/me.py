@@ -5,7 +5,7 @@ from sqlalchemy import case, select
 
 from ..deps import DB, CurrentUser
 from ..errors import ApiError
-from ..models import ItemStatus, NotificationType, Project, ProjectMember, PunchItem
+from ..models import ACTIVE_STATUSES, ItemStatus, NotificationType, Project, ProjectMember, PunchItem
 from ..schemas import (
     ActivityListOut,
     AssignedItemOut,
@@ -89,7 +89,7 @@ def my_items(
     )
     if statuses:
         query = query.where(PunchItem.status.in_(statuses))
-    overdue_first = case(((PunchItem.due_date < today()) & (PunchItem.status != ItemStatus.completed), 0), else_=1)
+    overdue_first = case(((PunchItem.due_date < today()) & PunchItem.status.in_(ACTIVE_STATUSES), 0), else_=1)
     query = query.order_by(overdue_first, PunchItem.due_date.is_(None), PunchItem.due_date, PunchItem.item_number)
     return [assigned_out(item, project_name) for item, project_name in db.execute(query).unique().all()]
 

@@ -188,10 +188,12 @@ const MAX_PHOTOS = 10;
 const photoCount = (itemId: string) =>
   (media.get(itemId) ?? []).filter((entry) => entry.media_type === 'image').length;
 
+// Mirrors backend/app/services/items.py (SCRUM-89/95): work moves forward to Ready for review;
+// only an Admin approves (-> closed), rejects (-> in progress) or reopens a closed item.
 const FORWARD: [ItemStatus, ItemStatus][] = [
   ['open', 'in_progress'],
-  ['in_progress', 'completed'],
-  ['open', 'completed'],
+  ['open', 'ready_for_review'],
+  ['in_progress', 'ready_for_review'],
 ];
 
 export function itemHandlers({ path, currentUser, error, pause }: Deps) {
@@ -371,23 +373,36 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         reason?: string;
         note?: string;
       };
-      const reopening = item.status === 'completed' && body.status === 'open';
+      const reviewing = item.status === 'ready_for_review';
+      const approving = reviewing && body.status === 'closed';
+      const rejecting = reviewing && body.status === 'in_progress';
+      const reopening = item.status === 'closed' && body.status === 'open';
       const managers = role === 'admin' || role === 'power_collaborator';
-      if (reopening ? !managers : !managers && item.assignee_id !== user.id)
-        return error(403, 'forbidden');
+      const allowed =
+        approving || rejecting || item.status === 'closed'
+          ? role === 'admin'
+          : managers || item.assignee_id === user.id;
+      if (!allowed) return error(403, 'forbidden');
       if (body.version !== item.version) return error(409, 'version_conflict');
-      if (!reopening && !FORWARD.some(([from, to]) => from === item.status && to === body.status))
+      if (
+        !approving &&
+        !rejecting &&
+        !reopening &&
+        !FORWARD.some(([from, to]) => from === item.status && to === body.status)
+      )
         return error(422, 'invalid_transition');
-      if (reopening && !body.reason?.trim()) return error(422, 'reason_required');
+      if ((rejecting || reopening) && !body.reason?.trim()) return error(422, 'reason_required');
       const actor = person(user.id, item.project_id);
       log(item, reopening ? 'Reopened' : 'StatusChanged', actor, {
         changes: { status: [item.status, body.status] },
       });
       const text = reopening
         ? `Reopened: ${body.reason}`
-        : body.note
-          ? `Completion note: ${body.note}`
-          : null;
+        : rejecting
+          ? `Rejected: ${body.reason}`
+          : body.note
+            ? `Completion note: ${body.note}`
+            : null;
       if (text) {
         const thread = comments.get(item.id) ?? [];
         thread.push({
@@ -401,7 +416,11 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         item.comment_count = thread.length;
       }
       item.status = body.status;
-      item.completed_at = body.status === 'completed' ? new Date().toISOString() : null;
+      const now = new Date().toISOString();
+      if (body.status === 'ready_for_review') item.submitted_at = now;
+      else if (body.status !== 'closed') item.submitted_at = null;
+      item.completed_at = body.status === 'closed' ? now : null;
+      item.closed_by = body.status === 'closed' ? actor : null;
       item.is_overdue = isOverdue(item.due_date, item.status);
       item.version += 1;
       return HttpResponse.json(item);
@@ -417,6 +436,7 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         due_date?: string | null;
       };
       if (body.version !== item.version) return error(409, 'version_conflict');
+      if (item.status === 'closed') return error(409, 'item_closed');
       if (body.assignee_id && !roleOf(body.assignee_id, item.project_id))
         return error(422, 'assignee_not_member');
       if ('assignee_id' in body) {

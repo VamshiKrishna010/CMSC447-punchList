@@ -14,10 +14,10 @@ describe('Recent projects', () => {
     const tiles = within(await projectsSection()).getAllByRole('link', { name: /Your role/ });
     expect(tiles).toHaveLength(3);
     expect(tiles[0]).toHaveAccessibleName(
-      /^Kuhn Library study room refresh.*1 open, 2 in progress, 1 overdue\. 0 of 3 completed\.$/,
+      /^Kuhn Library study room refresh.*1 open, 2 in progress, 1 overdue\. 0 of 3 closed\.$/,
     );
     expect(tiles[1]).toHaveAccessibleName(
-      /^ENG first floor lab renovation.*3 open, 1 in progress, 2 overdue\. 0 of 4 completed\.$/,
+      /^ENG first floor lab renovation.*3 open, 1 in progress, 2 overdue\. 0 of 4 closed\.$/,
     );
   });
   it('limits a Collaborator’s counts to their own items and leaves out archived projects', async () => {
@@ -26,7 +26,7 @@ describe('Recent projects', () => {
     expect(within(section).getAllByRole('link', { name: /Your role/ })).toHaveLength(2);
     expect(
       within(section).getByRole('link', { name: /^ENG first floor lab renovation/ }),
-    ).toHaveAccessibleName(/1 open, 0 in progress, 1 overdue\. 0 of 1 completed\.$/);
+    ).toHaveAccessibleName(/1 open, 0 in progress, 1 overdue\. 0 of 1 closed\.$/);
     expect(within(section).queryByText(/RAC locker room/)).not.toBeInTheDocument();
   });
 });

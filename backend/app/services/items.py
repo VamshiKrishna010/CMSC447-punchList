@@ -1,4 +1,4 @@
-"""Punch item business rules (SRS 4.5, 4.8, 4.9; BR-01..BR-07, BR-12).
+"""Punch item business rules (SRS 4.5, 4.8, 4.9; BR-01..BR-07, BR-12; SCRUM-89, SCRUM-95).
 
 Every change and its activity entry are committed in one transaction (SRS 8.2.1)."""
 
@@ -29,10 +29,21 @@ from . import activity
 from .dates import today
 from .notify import item_label, notify
 
+S = ItemStatus
+# Work moves forward; the assignee, a Power Collaborator, or an Admin may do these (BR-03, BR-04).
 FORWARD = {
-    (ItemStatus.open, ItemStatus.in_progress),
-    (ItemStatus.in_progress, ItemStatus.completed),
-    (ItemStatus.open, ItemStatus.completed),
+    (S.open, S.in_progress),  # Start work
+    (S.open, S.ready_for_review),  # Submit for review
+    (S.in_progress, S.ready_for_review),  # Submit for review
+}
+APPROVE = (S.ready_for_review, S.closed)  # Admin only (SCRUM-95)
+REJECT = (S.ready_for_review, S.in_progress)  # Admin only, with a reason (SCRUM-89)
+REOPEN = (S.closed, S.open)  # Admin only, with a reason (SCRUM-95)
+STATUS_LABEL = {
+    S.open: "Open",
+    S.in_progress: "In progress",
+    S.ready_for_review: "Ready for review",
+    S.closed: "Closed",
 }
 DETAIL_FIELDS = ("title", "category", "description", "location", "priority")
 ASSIGN_FIELDS = ("assignee_id", "due_date")
@@ -169,6 +180,8 @@ def update_item(db: Session, ctx: ProjectContext, item: PunchItem, body: ItemPat
     if not detail and not assign:
         return item
     check_version(item, body.version)
+    if item.status == ItemStatus.closed:
+        raise ApiError(409, "item_closed", "This item is closed. An Admin must reopen it before it can be changed.")
 
     if "title" in detail and (detail["title"] is None or not detail["title"].strip()):
         raise ApiError(422, "validation", "Enter a title.")
@@ -188,8 +201,6 @@ def update_item(db: Session, ctx: ProjectContext, item: PunchItem, body: ItemPat
     if "assignee_id" in assign:
         new_assignee = resolve_assignee(db, item.project_id, assign["assignee_id"])
         if (previous.id if previous else None) != (new_assignee.id if new_assignee else None):
-            if item.status == ItemStatus.completed:
-                raise ApiError(409, "item_completed", "Reopen the item before reassigning it.")
             assign_changes["assignee_id"] = [
                 str(previous.user_id) if previous else None,
                 str(new_assignee.user_id) if new_assignee else None,
@@ -262,34 +273,63 @@ def update_item(db: Session, ctx: ProjectContext, item: PunchItem, body: ItemPat
 
 
 def change_status(db: Session, ctx: ProjectContext, item: PunchItem, body: StatusChangeIn) -> PunchItem:
-    """Open → In progress → Completed, or Open → Completed; Completed → Open is a reopen (BR-03, BR-04)."""
+    """Open -> In progress -> Ready for review -> Closed (SCRUM-89).
+
+    The assignee, a Power Collaborator, or an Admin moves work forward and submits it for review.
+    Only an Admin approves (Closed), rejects with a reason (back to In progress), or reopens a
+    Closed item with a reason (SCRUM-95). Permission is checked before the transition, so a
+    role that may never approve gets 403 rather than a validation error."""
     ctx.require_writable()
     if item.is_voided:
         raise ApiError(409, "item_voided", "This item is voided and can't be changed.")
-    is_assignee = item.assignee is not None and item.assignee.user_id == ctx.user.id
     old, new = item.status, body.status
-    reopening = old == ItemStatus.completed and new == ItemStatus.open
-    if reopening:
-        ctx.require(Perm.item_reopen)
+    is_assignee = item.assignee is not None and item.assignee.user_id == ctx.user.id
+    if new == S.closed or (old == S.ready_for_review and new == S.in_progress):
+        if not ctx.can(Perm.item_close):
+            raise forbidden("Only an Admin can approve or reject an item.")
+    elif old == S.closed:
+        if not ctx.can(Perm.item_reopen):
+            raise forbidden("Only an Admin can reopen a closed item.")
     elif not (ctx.can(Perm.item_status_any) or is_assignee):
         raise forbidden("Only the assignee, a Power Collaborator, or an Admin can change this item's status.")
     check_version(item, body.version)
-    if not reopening and (old, new) not in FORWARD:
-        raise ApiError(422, "invalid_transition", f"An item can't move from {old.value} to {new.value}.")
+    transition = (old, new)
+    if transition not in FORWARD and transition not in (APPROVE, REJECT, REOPEN):
+        raise ApiError(
+            422, "invalid_transition", f"An item can't move from {STATUS_LABEL[old]} to {STATUS_LABEL[new]}."
+        )
     reason = (body.reason or "").strip()
-    if reopening and not reason:
+    if transition == REJECT and not reason:
+        raise ApiError(422, "reason_required", "Enter a reason for rejecting the item.")
+    if transition == REOPEN and not reason:
         raise ApiError(422, "reason_required", "Enter a reason for reopening the item.")
 
+    now = utcnow()
     item.status = new
-    if item.pin:
-        item.pin.color = STATUS_COLOR[new]
-    item.completed_at = utcnow() if new == ItemStatus.completed else None
+    item.pin.color = STATUS_COLOR[new]
+    if new == S.ready_for_review:
+        item.submitted_at = now
+    elif transition == REJECT:
+        item.submitted_at = None
+    if transition == APPROVE:
+        item.completed_at = now
+        item.closed_by = ctx.member.id
+        item.closer = ctx.member
+    elif transition == REOPEN:
+        item.completed_at = None
+        item.closed_by = None
+        item.closer = None
+        item.submitted_at = None
+
     details: dict = {"changes": {"status": [old, new]}}
     comment_body = None
-    if reopening:
+    if transition == REOPEN:
         details["reason"] = reason
         comment_body = f"Reopened: {reason}"
-    elif new == ItemStatus.completed and (body.note or "").strip():
+    elif transition == REJECT:
+        details["reason"] = reason
+        comment_body = f"Rejected: {reason}"
+    elif new == S.ready_for_review and (body.note or "").strip():
         details["note"] = body.note.strip()
         comment_body = f"Completion note: {body.note.strip()}"
     if comment_body:
@@ -298,13 +338,16 @@ def change_status(db: Session, ctx: ProjectContext, item: PunchItem, body: Statu
         db,
         project_id=item.project_id,
         item_id=item.id,
-        action=Action.reopened if reopening else Action.status_changed,
+        action=Action.reopened if transition == REOPEN else Action.status_changed,
         actor=ctx.member,
         details=details,
     )
     _touch(item, ctx.project)
-    labels = {ItemStatus.open: "Open", ItemStatus.in_progress: "In progress", ItemStatus.completed: "Completed"}
-    verb = "reopened" if reopening else f"marked {labels[new]}"
+    verb = {
+        APPROVE: "approved and closed",
+        REJECT: "rejected",
+        REOPEN: "reopened",
+    }.get(transition, "submitted for review" if new == S.ready_for_review else f"marked {STATUS_LABEL[new]}")
     notify(
         db,
         recipients=[item.creator.user, item.assignee.user if item.assignee else None],
@@ -313,7 +356,7 @@ def change_status(db: Session, ctx: ProjectContext, item: PunchItem, body: Statu
         actor=ctx.user,
         project=ctx.project,
         item=item,
-        change=f"Status: {labels[old]} → {labels[new]}" + (f" (reason: {reason})" if reopening else ""),
+        change=f"Status: {STATUS_LABEL[old]} → {STATUS_LABEL[new]}" + (f" (reason: {reason})" if reason else ""),
     )
     return item
 
