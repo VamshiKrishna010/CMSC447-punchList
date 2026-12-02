@@ -83,7 +83,8 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 - [x] Project create/edit/archive UI, with optional start and expected end dates.
 - [ ] Companies UI on the project settings page. The API exists.
 - [ ] Member invite / add / remove UI (the Members page only changes roles today). APIs exist.
-- [ ] Photo/video upload UI on items (SRS 4.6), markup tools (4.7), board view (4.11.6), @mention picker, comment editing, void action.
+- [x] Photo upload on items (SRS 4.6.1, 4.6.3–4.6.5, UC5): Take Photo / Choose from Library, direct-to-storage upload with progress and retry, thumbnails with a full-size view, removal by the uploader or an Admin. Also in the create-item form. HEIC shows a placeholder outside Safari (no server thumbnails yet).
+- [ ] Video upload (SRS 4.6.2, Could), markup tools (4.7), board view (4.11.6), @mention picker, comment editing, void action.
 - [ ] Annotated drawing export button in the viewer (API supports `kind: drawing_pdf`).
 - [ ] Settings page: wire profile name, password change, and email notification switches to `PATCH /me`, `POST /me/password`, and `/me/notification-preferences`.
 - [x] Production deployment with Docker: PostgreSQL, the API and the web app behind Caddy with automatic HTTPS. See [deploy/README.md](deploy/README.md) (SRS 2.3.2).

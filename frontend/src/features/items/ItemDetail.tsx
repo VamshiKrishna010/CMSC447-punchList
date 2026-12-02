@@ -22,6 +22,7 @@ import {
 } from './api';
 import type { ItemHistoryEntry } from './api';
 import { errorCopy } from './errors';
+import { ItemPhotos } from './ItemPhotos';
 
 const inputClass = 'min-h-11 rounded-control border-[1.5px] border-field bg-paper px-3';
 
@@ -79,6 +80,10 @@ export function ItemDetail({ project, itemId }: { project: ProjectSummary; itemI
             <ItemActions projectId={project.id} item={item} />
             {item.pin && <ViewOnDrawing project={project} item={item} />}
           </section>
+          {/* SRS 4.6 / Use Case 5: any project member adds photos to an item. */}
+          <div className="rounded-tile border border-rule bg-paper p-5">
+            <ItemPhotos project={project} itemId={item.id} readOnly={item.is_voided} />
+          </div>
           <AssignPanel project={project} item={item} />
           <Comments item={item} />
         </div>
