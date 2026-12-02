@@ -56,7 +56,7 @@ export function SummaryCards({ summary }: { summary: Dashboard['summary'] }) {
       <SummaryCard
         label="Overdue"
         value={summary.overdue}
-        detail="Past due and not completed"
+        detail="Past due and not closed"
         to={links.overdue}
         icon={WarningIcon}
       />

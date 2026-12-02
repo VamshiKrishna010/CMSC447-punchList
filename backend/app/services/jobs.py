@@ -11,8 +11,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..models import (
+    ACTIVE_STATUSES,
     ExportJob,
-    ItemStatus,
     Notification,
     NotificationType,
     Project,
@@ -37,7 +37,7 @@ def send_due_reminders(db: Session) -> int:
             .join(Project, Project.id == PunchItem.project_id)
             .where(
                 PunchItem.is_voided.is_(False),
-                PunchItem.status != ItemStatus.completed,
+                PunchItem.status.in_(ACTIVE_STATUSES),
                 PunchItem.assigned_to.is_not(None),
                 PunchItem.due_date.is_not(None),
                 PunchItem.due_date <= now_day + timedelta(days=1),

@@ -165,6 +165,10 @@
   --color-progress-wash: #49301f;
   --color-done-ink: #9be0ad;
   --color-done-wash: #213e2b;
+  --color-review-ink: #a9c4ff;
+  --color-review-wash: #1f2f4f;
+  --color-closed-ink: #d1d5db;
+  --color-closed-wash: #33363b;
 }
 :root[data-theme='dark'] .bg-gold {
   color: var(--color-black);

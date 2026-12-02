@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import (
+    ACTIVE_STATUSES,
     STATUS_COLOR,
     Comment,
     Drawing,
@@ -37,7 +38,12 @@ from ..models import (
 from ..storage import get_storage
 from .dates import local_date, today
 
-STATUS_LABEL = {ItemStatus.open: "Open", ItemStatus.in_progress: "In progress", ItemStatus.completed: "Completed"}
+STATUS_LABEL = {
+    ItemStatus.open: "Open",
+    ItemStatus.in_progress: "In progress",
+    ItemStatus.ready_for_review: "Ready for review",
+    ItemStatus.closed: "Closed",
+}
 CATEGORY_LABEL = {
     "architectural": "Architectural",
     "structural": "Structural",
@@ -79,7 +85,7 @@ def assignee_company(item: PunchItem) -> str:
 
 
 def _overdue_days(item: PunchItem) -> int:
-    if item.is_voided or item.status == ItemStatus.completed or not item.due_date:
+    if item.is_voided or item.status not in ACTIVE_STATUSES or not item.due_date:
         return 0
     return max(0, (today() - item.due_date).days)
 
@@ -107,7 +113,7 @@ ITEM_HEADER = [
     "Status",
     "Assignee",
     "Due date",
-    "Completed date",
+    "Closed date",
 ]
 
 
@@ -141,7 +147,7 @@ def summary_stats(items: list[PunchItem]) -> dict:
         "total": total,
         "by_status": by_status,
         "by_category": dict(sorted(by_category.items())),
-        "percent_completed": round(100 * by_status["Completed"] / total, 1) if total else 0.0,
+        "percent_completed": round(100 * by_status["Closed"] / total, 1) if total else 0.0,
         "overdue": sum(1 for item in active if _overdue_days(item) > 0),
         "avg_days_to_complete": round(sum(durations) / len(durations), 1) if durations else None,
         "voided": len(items) - total,
@@ -157,7 +163,7 @@ def summary_csv(items: list[PunchItem], stamp: Stamp) -> bytes:
         ["Category", "Count"],
         *[[k, v] for k, v in stats["by_category"].items()],
         [],
-        ["Percent completed", stats["percent_completed"]],
+        ["Percent closed", stats["percent_completed"]],
         ["Overdue", stats["overdue"]],
         ["Average days to complete", stats["avg_days_to_complete"] or ""],
         [],
@@ -265,7 +271,7 @@ def summary_pdf(items: list[PunchItem], stamp: Stamp) -> bytes:
     story = [Paragraph(stamp.project.name, styles["Title"]), Paragraph(stamp.text, SMALL), Spacer(1, 10)]
     story.append(
         Paragraph(
-            f"<b>{stats['total']}</b> items &middot; <b>{stats['percent_completed']}%</b> completed &middot; "
+            f"<b>{stats['total']}</b> items &middot; <b>{stats['percent_completed']}%</b> closed &middot; "
             f"<b>{stats['overdue']}</b> overdue &middot; average days to complete: "
             f"<b>{stats['avg_days_to_complete'] if stats['avg_days_to_complete'] is not None else 'n/a'}</b>",
             styles["BodyText"],

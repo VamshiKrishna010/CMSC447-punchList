@@ -46,6 +46,20 @@ describe('Punch item pages', () => {
     expect(await screen.findByText('No items match')).toBeInTheDocument();
   });
 
+  it.each([
+    ['dana', true],
+    ['priya', false],
+  ] as const)('shows the Pending Review filter only to an Admin (%s)', async (userId, isAdmin) => {
+    await renderSignedIn(projectRoute('Punch Items'), userId, '/projects/P1/items');
+    await screen.findByText('Leaking sink trap under lab sink');
+    const pending = screen.queryByRole('button', { name: /Pending Review/ });
+    expect(!!pending).toBe(isAdmin);
+    if (!pending) return;
+    await userEvent.click(pending);
+    expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('ready_for_review');
+    expect(pending).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('lets an assignee start work and records it in the history', async () => {
     await renderSignedIn(itemRoute, 'marcus', '/projects/P1/items/i9');
     await userEvent.click(await screen.findByRole('button', { name: 'Start work' }));
@@ -55,17 +69,59 @@ describe('Punch item pages', () => {
     expect(await within(history).findByText(/changed the status/)).toBeInTheDocument();
   });
 
-  it('saves a completion note as a comment', async () => {
+  it('submits for review with a note, then an Admin approves, closes and reopens it', async () => {
     await renderSignedIn(itemRoute, 'dana', '/projects/P1/items/i7');
-    await userEvent.click(await screen.findByRole('button', { name: 'Mark completed' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Submit for Review' }));
     await userEvent.type(
       screen.getByRole('textbox', { name: 'Completion note (optional)' }),
       'Tile replaced',
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm completed' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm submit for review' }));
     const comments = screen.getByRole('region', { name: 'Comments' });
     expect(await within(comments).findByText('Completion note: Tile replaced')).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'Reopen' })).toBeInTheDocument();
+    const details = screen.getByRole('region', { name: 'Item details' });
+    expect(await within(details).findByText('Ready for review')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm approve' }));
+    expect(await within(details).findByText('Closed')).toBeInTheDocument();
+    expect(await screen.findByText(/Closed by Dana Whitfield/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Assignment' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Reopen' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Reason for reopening' }),
+      'Grout still cracked',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm reopen' }));
+    expect(await within(details).findByText('Open')).toBeInTheDocument();
+    expect(await within(comments).findByText('Reopened: Grout still cracked')).toBeInTheDocument();
+  });
+
+  it('sends a rejected item back to In progress with the reason as a comment', async () => {
+    await renderSignedIn(itemRoute, 'dana', '/projects/P1/items/i14');
+    await userEvent.click(await screen.findByRole('button', { name: 'Submit for Review' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm submit for review' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Reason for rejecting' }),
+      'Trap still drips',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm reject' }));
+    const details = screen.getByRole('region', { name: 'Item details' });
+    expect(await within(details).findByText('In progress')).toBeInTheDocument();
+    const comments = screen.getByRole('region', { name: 'Comments' });
+    expect(await within(comments).findByText('Rejected: Trap still drips')).toBeInTheDocument();
+  });
+
+  it('tells a collaborator their submitted item is waiting for an Admin', async () => {
+    await renderSignedIn(itemRoute, 'marcus', '/projects/P1/items/i9');
+    await userEvent.click(await screen.findByRole('button', { name: 'Submit for Review' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm submit for review' }));
+    expect(
+      await screen.findByText('Waiting for an Admin to review this item.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
   it('lets a manager reassign to a project member', async () => {

@@ -16,7 +16,7 @@ type Deps = {
   pause: (name?: string) => Promise<Response | null>;
 };
 
-const unfinished = (item: PunchItem) => item.status !== 'completed';
+const unfinished = (item: PunchItem) => item.status === 'open' || item.status === 'in_progress';
 const today = () => toISODate(new Date());
 const tomorrow = () => {
   const date = new Date();
@@ -57,9 +57,7 @@ export function filterVisible(userId: string, query: URLSearchParams) {
     .filter(
       (item) =>
         !from ||
-        (item.status === 'completed' &&
-          !!item.completed_at &&
-          item.completed_at.slice(0, 10) >= from),
+        (item.status === 'closed' && !!item.completed_at && item.completed_at.slice(0, 10) >= from),
     )
     .filter((item) => !query.get('project_id') || item.project_id === query.get('project_id'))
     .filter(
@@ -140,7 +138,7 @@ export function dashboardFor(userId: string) {
       my_overdue: count('assignee=me&overdue=true'),
       overdue: count('overdue=true'),
       due_soon: count('due=soon'),
-      completed_this_week: count(`status=completed&completed_from=${monday}`),
+      completed_this_week: count(`status=closed&completed_from=${monday}`),
       week_start: monday,
     },
     attention: attention.slice(0, 10).map(toAttention),
@@ -152,7 +150,8 @@ export function dashboardFor(userId: string) {
         counts: {
           open: own.filter((item) => item.status === 'open').length,
           in_progress: own.filter((item) => item.status === 'in_progress').length,
-          completed: own.filter((item) => item.status === 'completed').length,
+          ready_for_review: own.filter((item) => item.status === 'ready_for_review').length,
+          closed: own.filter((item) => item.status === 'closed').length,
           overdue: own.filter((item) => isOverdue(item.due_date, item.status)).length,
           total: own.length,
         },

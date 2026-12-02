@@ -109,7 +109,17 @@ NAMED = {
         (7, "Water stain on ceiling tile", "in_progress", "medium", "finishes", "Corridor 100", "dana", 0, 4),
         (3, "Paint touch-up at door frame", "open", "low", "finishes", "ENG 104", "dana", None, 17),
         (9, "Loose diffuser grille in mechanical room", "open", "high", "mechanical_hvac", "ENG 106", "marcus", -2, 10),
-        (30, "Exposed wire nut at lobby ceiling", "completed", "critical", "electrical", "Lobby", "marcus", -1, 6),
+        (
+            30,
+            "Exposed wire nut at lobby ceiling",
+            "ready_for_review",
+            "critical",
+            "electrical",
+            "Lobby",
+            "marcus",
+            -1,
+            6,
+        ),
     ],
     "P2": [
         (
@@ -341,21 +351,22 @@ def seed(db: Session) -> None:
             else:
                 title, category = FILLER[(number * 7 + len(code)) % len(FILLER)]
                 room = rng.choice(rooms)
-                weights = [0.25, 0.15, 0.6] if code != "P5" else [0, 0, 1]
-                status = rng.choices(["open", "in_progress", "completed"], weights)[0]
+                weights = [0.25, 0.15, 0.1, 0.5] if code != "P5" else [0, 0, 0, 1]
+                status = rng.choices(["open", "in_progress", "ready_for_review", "closed"], weights)[0]
                 priority = rng.choice(["low", "medium", "medium", "high", "critical"])
                 assignee = rng.choice(assignable) if rng.random() > 0.15 else None
                 created = rng.randint(2, 28)
-                due = rng.choice([None, rng.randint(-6, 14)]) if status != "completed" else rng.randint(-20, -1)
+                due = rng.choice([None, rng.randint(-6, 14)]) if status != "closed" else rng.randint(-20, -1)
                 if code == "P4" and status == "open":
                     due = rng.randint(1, 10)
             status, priority, category = ItemStatus(status), Priority(priority), Category(category)
             created_at = at(created, 9)
-            completed_at = (
-                at(max(created - rng.randint(1, max(1, created)), 0), 15) if status == ItemStatus.completed else None
-            )
+            # Ready for review: submitted after the work; Closed: also approved by the Admin later.
+            done_at = at(max(created - rng.randint(1, max(1, created)), 0), 15)
+            submitted_at = done_at if status in (ItemStatus.ready_for_review, ItemStatus.closed) else None
             if code == "P1" and number == 30:
-                completed_at = at(0, 8)
+                submitted_at = at(0, 8)
+            completed_at = done_at + timedelta(hours=2) if status == ItemStatus.closed else None
             pin = DrawingPin(
                 drawing_id=drawing.id,
                 page_number=1,
@@ -379,8 +390,10 @@ def seed(db: Session) -> None:
                 assigned_to=assignee.id if assignee else None,
                 created_by=creator.id,
                 created_at=created_at,
-                updated_at=completed_at or created_at,
+                updated_at=completed_at or submitted_at or created_at,
+                submitted_at=submitted_at if status == ItemStatus.ready_for_review else None,
                 completed_at=completed_at,
+                closed_by=admin.id if completed_at else None,
                 version=1 if status == ItemStatus.open else 3,
             )
             db.add(item)
@@ -409,7 +422,7 @@ def seed(db: Session) -> None:
             )
             actor = assignee or creator
             if status != ItemStatus.open:
-                started = created_at + (completed_at - created_at) / 2 if completed_at else at(max(created - 1, 0), 11)
+                started = created_at + (submitted_at - created_at) / 2 if submitted_at else at(max(created - 1, 0), 11)
                 db.add(
                     ActivityHistory(
                         project_id=project.id,
@@ -420,15 +433,26 @@ def seed(db: Session) -> None:
                         details={"changes": {"status": ["open", "in_progress"]}},
                     )
                 )
-            if completed_at:
+            if submitted_at:
                 db.add(
                     ActivityHistory(
                         project_id=project.id,
                         punch_item_id=item.id,
                         project_member_id=actor.id,
                         action=Action.status_changed,
+                        timestamp=submitted_at,
+                        details={"changes": {"status": ["in_progress", "ready_for_review"]}},
+                    )
+                )
+            if completed_at:
+                db.add(
+                    ActivityHistory(
+                        project_id=project.id,
+                        punch_item_id=item.id,
+                        project_member_id=admin.id,
+                        action=Action.status_changed,
                         timestamp=completed_at,
-                        details={"changes": {"status": ["in_progress", "completed"]}},
+                        details={"changes": {"status": ["ready_for_review", "closed"]}},
                     )
                 )
         project.next_item_number = total + 1
@@ -470,7 +494,7 @@ def seed(db: Session) -> None:
         (
             NotificationType.status_changed,
             False,
-            "Marcus Lee marked #30 Exposed wire nut at lobby ceiling Completed",
+            "Marcus Lee submitted #30 Exposed wire nut at lobby ceiling for review",
             300,
             "P1",
             30,

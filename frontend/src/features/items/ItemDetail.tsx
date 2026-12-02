@@ -108,7 +108,7 @@ function ViewOnDrawing({ project, item }: { project: ProjectSummary; item: Punch
 // SRS 4.8 / Use Case 3: pick a project member and a due date of today or later.
 function AssignPanel({ project, item }: { project: ProjectSummary; item: PunchItem }) {
   const { permissions } = useProjectAccess(project.id, item);
-  const allowed = permissions.canAssignItems && !item.is_voided && item.status !== 'completed';
+  const allowed = permissions.canAssignItems && !item.is_voided && item.status !== 'closed';
   const members = useMembers(project.id, allowed);
   const update = useUpdateItem(item.id);
   const [assignee, setAssignee] = useState(item.assignee_id ?? '');

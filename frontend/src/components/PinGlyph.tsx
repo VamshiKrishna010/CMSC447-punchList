@@ -7,11 +7,12 @@ export const PIN_H = 48;
 export const PIN_TIP = { x: 20, y: 46 } as const;
 
 // Hex values, not var(): SVG presentation attributes do not reliably accept CSS variables.
-// Keep in sync with --color-open, --color-progress, --color-done.
+// Keep in sync with --color-open, --color-progress, --color-review, --color-closed.
 const FILL: Record<ItemStatus, string> = {
   open: '#D62828',
   in_progress: '#F76707',
-  completed: '#1E7B34',
+  ready_for_review: '#2563EB',
+  closed: '#6B7280',
 };
 const GOLD = '#FDB515';
 const SVG_FONT = '"Archivo Variable", Archivo, Arial, sans-serif';
@@ -19,7 +20,8 @@ const SVG_FONT = '"Archivo Variable", Archivo, Arial, sans-serif';
 const NUMBER: Record<ItemStatus, string> = {
   open: '#ffffff',
   in_progress: '#000000',
-  completed: '#ffffff',
+  ready_for_review: '#ffffff',
+  closed: '#ffffff',
 };
 
 function StatusBadgeIcon({ status }: { status: ItemStatus }) {
@@ -33,6 +35,9 @@ function StatusBadgeIcon({ status }: { status: ItemStatus }) {
         <path d="M34 3.6 A3.4 3.4 0 0 0 34 10.4 Z" fill="#000" />
       </>
     );
+  }
+  if (status === 'ready_for_review') {
+    return <path d="M34 3.4 L37.6 7 L34 10.6 L30.4 7 Z" fill="none" stroke="#000" strokeWidth="1.5" />;
   }
   return (
     <polyline points="31,7.2 33.2,9.3 37,5" fill="none" stroke="#000" strokeWidth="1.8"

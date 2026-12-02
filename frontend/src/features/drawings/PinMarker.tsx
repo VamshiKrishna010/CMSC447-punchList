@@ -77,7 +77,7 @@ export function PinLegend() {
           >
             {PIN_STATUSES[status].symbol}
           </span>
-          {status === 'closed' ? 'Closed / Completed' : PIN_STATUSES[status].label}
+          {PIN_STATUSES[status].label}
         </span>
       ))}
     </div>

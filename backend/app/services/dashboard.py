@@ -9,7 +9,7 @@ from datetime import timedelta
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..models import ItemStatus, Project, ProjectMember, PunchItem, User, utcnow
+from ..models import ACTIVE_STATUSES, ItemStatus, Project, ProjectMember, PunchItem, User, utcnow
 from ..schemas import AttentionItemOut, DashboardOut, DashboardSummary
 from ..serializers import project_summaries
 from .activity import recent_activity
@@ -18,7 +18,7 @@ from .queries import due_soon_clause, filtered_items, overdue_clause
 from .trends import visible_trends
 from .visibility import active_memberships, scope_clause
 
-UNFINISHED = [ItemStatus.open, ItemStatus.in_progress]
+UNFINISHED = list(ACTIVE_STATUSES)
 ATTENTION_LIMIT = 10
 TREND_DAYS = 14
 ACTIVITY_LIMIT = 15
@@ -51,9 +51,7 @@ def summary(db: Session, user: User, memberships: list[ProjectMember]) -> Dashbo
         my_overdue=_count(db, filtered_items(scope=scope, assignee_id=user.id, overdue=True)),
         overdue=_count(db, filtered_items(scope=scope, overdue=True)),
         due_soon=_count(db, filtered_items(scope=scope, due_soon=True)),
-        completed_this_week=_count(
-            db, filtered_items(scope=scope, status=[ItemStatus.completed], completed_from=monday)
-        ),
+        completed_this_week=_count(db, filtered_items(scope=scope, status=[ItemStatus.closed], completed_from=monday)),
         week_start=monday,
     )
 

@@ -43,7 +43,7 @@ def scene(client, world, create_item, db):
     """Six items in the shared project, covering every dashboard bucket:
     a: assigned collab, overdue 3 days      b: assigned collab, due today
     c: assigned admin, overdue 1 day         d: unassigned, due tomorrow, in progress
-    e: assigned admin, due in 2 days        f: assigned collab, completed (was due yesterday)
+    e: assigned admin, due in 2 days        f: assigned collab, closed (was due yesterday)
     plus one voided overdue item that must never be counted."""
     h = world["h"]["admin"]
     pid, did = world["project"].id, world["drawing"]["id"]
@@ -61,7 +61,8 @@ def scene(client, world, create_item, db):
     set_item(db, items["a"], due_date=t - 3 * DAY)
     set_item(db, items["c"], due_date=t - DAY)
     status(client, items["d"]["id"], "in_progress", h)
-    status(client, items["f"]["id"], "completed", h)
+    status(client, items["f"]["id"], "ready_for_review", h)
+    status(client, items["f"]["id"], "closed", h)
     set_item(db, items["f"], due_date=t - DAY)
     set_item(db, items["v"], due_date=t - 5 * DAY)
     voided = client.post(f"/api/punch-items/{items['v']['id']}/void", json={"reason": "dup"}, headers=h)
@@ -73,8 +74,8 @@ def test_summary_counts_for_full_view_roles(client, world, scene):
     for role in ("admin", "power"):
         summary = dashboard(client, world["h"][role])["summary"]
         assert summary["projects"] == 1 and summary["archived_projects"] == 0
-        assert summary["open"] == 5  # a b c d e; f completed, v voided
-        assert summary["overdue"] == 2  # a c; completed f and voided v are not overdue (BR-07)
+        assert summary["open"] == 5  # a b c d e; f closed, v voided
+        assert summary["overdue"] == 2  # a c; closed f and voided v are not overdue (BR-07)
         assert summary["due_soon"] == 2  # b (today) d (tomorrow); e is two days out
         assert summary["completed_this_week"] == 1
         assert summary["week_start"] == week_start().isoformat()
@@ -92,7 +93,7 @@ def test_collaborator_sees_only_assigned_items(client, world, scene):
     assert summary["due_soon"] == 1 and summary["completed_this_week"] == 1
     assert {row["title"] for row in data["attention"]} == {"A overdue", "B due today"}
     counts = data["recent_projects"][0]["counts"]
-    assert counts == {"open": 2, "in_progress": 0, "completed": 1, "overdue": 1, "total": 3}
+    assert counts == {"open": 2, "in_progress": 0, "ready_for_review": 0, "closed": 1, "overdue": 1, "total": 3}
     titles = {entry["item"]["title"] for entry in data["activity"]}
     assert titles == {"A overdue", "B due today", "F done", "V voided"}  # all assigned to collab
     # /projects no longer leaks project-wide counts to a Collaborator.
@@ -132,10 +133,10 @@ def test_overdue_and_due_soon_boundaries(client, world, create_item, db):
         item = create_item(pid, did, h, title=title)
         set_item(db, item, due_date=t + offset * DAY)
     done = create_item(pid, did, h, title="done today")
-    set_item(db, done, due_date=t, status=ItemStatus.completed, completed_at=utcnow())
+    set_item(db, done, due_date=t, status=ItemStatus.closed, completed_at=utcnow())
     summary = dashboard(client, h)["summary"]
     assert summary["overdue"] == 1  # due today is not overdue yet
-    assert summary["due_soon"] == 2  # today, tomorrow; not the completed one
+    assert summary["due_soon"] == 2  # today, tomorrow; not the closed one
 
 
 def test_membership_isolation(client, world, scene, make_user, auth, db, make_project):
@@ -174,7 +175,7 @@ def test_card_counts_match_the_item_list(client, world, scene, role):
         "my_overdue": "assignee=me&overdue=true",
         "overdue": "overdue=true",
         "due_soon": "due=soon",
-        "completed_this_week": f"status=completed&completed_from={summary['week_start']}",
+        "completed_this_week": f"status=closed&completed_from={summary['week_start']}",
     }
     for key, query in links.items():
         listing = client.get(f"/api/punch-items?{query}", headers=h)
@@ -218,7 +219,7 @@ def test_activity_feed(client, world, scene, db):
     actions = {e["action"] for e in every}
     assert {"Created", "StatusChanged", "Voided", "Commented"} <= actions
     done = next(e for e in every if e["action"] == "StatusChanged" and e["item"]["title"] == "F done")
-    assert done["change"] == {"status_from": "open", "status_to": "completed"}
+    assert done["change"] == {"status_from": "ready_for_review", "status_to": "closed"}
     created = next(e for e in every if e["action"] == "Created" and e["item"]["title"] == "A overdue")
     assert created["change"] == {"assignee_to": world["users"]["collab"].full_name}
     # Nothing from the outsider's project, and no project-level entries.
@@ -260,7 +261,8 @@ def test_visible_trends_replay(client, world, create_item, db, monkeypatch):
     member = db.scalar(select(ProjectMember).where(ProjectMember.user_id == world["users"]["admin"].id))
     old = create_item(pid, did, h, title="Old")
     create_item(pid, did, h, title="New")
-    # Old is completed "three days later", i.e. two days before the shifted today.
+    # Old is completed "three days later", i.e. two days before the shifted today. The entry uses the
+    # pre-review-workflow "completed" status: old history still counts as finished work.
     db.add(
         ActivityHistory(
             project_id=pid,
@@ -272,7 +274,7 @@ def test_visible_trends_replay(client, world, create_item, db, monkeypatch):
         )
     )
     db.commit()
-    set_item(db, old, status=ItemStatus.completed, completed_at=utcnow())
+    set_item(db, old, status=ItemStatus.closed, completed_at=utcnow())
     shifted = today() + 5 * DAY
     monkeypatch.setattr("app.services.trends.today", lambda: shifted)
     points = dashboard(client, h)["trends"]

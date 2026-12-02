@@ -3,6 +3,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { Button } from '../../components/Button';
 import { ErrorState } from '../../components/ErrorState';
 import { projectPermissions } from '../../lib/permissions';
+import { STATUS_LABEL } from '../../lib/types';
 import type { ProjectSummary } from '../../lib/types';
 import { useProjectDetail, useProjectActivity } from './api';
 import { useProjectWork } from '../drawings/viewerApi';
@@ -53,8 +54,8 @@ export function ProjectOverview({ project }: { project: ProjectSummary }) {
               ['Total Punch Items', work.data.length],
               ['Open Items', work.data.filter((i) => i.status === 'open').length],
               ['In Progress', work.data.filter((i) => i.status === 'in_progress').length],
-              ['Ready for Review', 'Unavailable'],
-              ['Completed Items', work.data.filter((i) => i.status === 'completed').length],
+              ['Ready for Review', work.data.filter((i) => i.status === 'ready_for_review').length],
+              ['Closed Items', work.data.filter((i) => i.status === 'closed').length],
             ].map(([label, value]) => (
               <div key={label} className="summary-card">
                 <h2 className="t-meta text-graphite">{label}</h2>
@@ -62,10 +63,6 @@ export function ProjectOverview({ project }: { project: ProjectSummary }) {
               </div>
             ))}
           </div>
-          <p className="t-meta my-3 text-graphite">
-            Ready for Review and verified Closed statuses are not available yet. Completed reflects
-            the current workflow.
-          </p>
           <section className="project-panel mt-6">
             <h2 className="t-h2">Recent Punch Items</h2>
             {!work.data.length ? (
@@ -80,7 +77,7 @@ export function ProjectOverview({ project }: { project: ProjectSummary }) {
                       <Button variant="quiet" to={`/projects/${project.id}/items/${item.id}`}>
                         #{item.item_number} {item.title}
                       </Button>
-                      <span className="t-meta text-graphite">{item.status.replace('_', ' ')}</span>
+                      <span className="t-meta text-graphite">{STATUS_LABEL[item.status]}</span>
                     </li>
                   ))}
               </ul>

@@ -13,7 +13,9 @@ from .dates import local_date, today
 from .visibility import active_memberships, scope_clause
 
 TRACKED = (Action.created, Action.assigned, Action.status_changed, Action.reopened, Action.voided, Action.edited)
-COMPLETED = ItemStatus.completed.value
+# History is append-only (BR-08): entries written before the review workflow say "completed",
+# newer ones say "closed". Both mean the work was finished.
+DONE = {"completed", ItemStatus.closed.value}
 
 # Replayed per-item state. `exists` turns true at the item's first tracked entry.
 State = dict
@@ -24,7 +26,7 @@ def _replay(entries: list[ActivityHistory], start: date, end: date, in_scope: In
     """Replay entries (oldest first) into per-day counts for start..end:
     added     = items that entered scope that day;
     open      = in-scope, unfinished, non-voided items at the end of that day;
-    completed = in-scope items that moved to Completed that day."""
+    completed = in-scope items that were closed (or, before the review workflow, completed) that day."""
     state: dict[uuid.UUID, State] = defaultdict(
         lambda: {"assignee_id": None, "status": "open", "is_voided": False, "exists": False}
     )
@@ -37,7 +39,7 @@ def _replay(entries: list[ActivityHistory], start: date, end: date, in_scope: In
         return sum(
             1
             for item_id, item in state.items()
-            if in_scope(item, projects[item_id]) and item["status"] != COMPLETED and not item["is_voided"]
+            if in_scope(item, projects[item_id]) and item["status"] not in DONE and not item["is_voided"]
         )
 
     day = start
@@ -49,7 +51,7 @@ def _replay(entries: list[ActivityHistory], start: date, end: date, in_scope: In
         projects[entry.punch_item_id] = entry.project_id
         item = state[entry.punch_item_id]
         was_in = in_scope(item, entry.project_id)
-        was_completed = item["status"] == COMPLETED
+        was_completed = item["status"] in DONE
         item["exists"] = True
         details = entry.details or {}
         for key, value in (details.get("values") or {}).items():
@@ -62,7 +64,7 @@ def _replay(entries: list[ActivityHistory], start: date, end: date, in_scope: In
         if start <= entry_day <= end:
             if not was_in and now_in:
                 added[entry_day] += 1
-            if now_in and not was_completed and item["status"] == COMPLETED and not item["is_voided"]:
+            if now_in and not was_completed and item["status"] in DONE and not item["is_voided"]:
                 completed[entry_day] += 1
     while day <= end:
         open_by_day[day] = open_now()
@@ -117,7 +119,7 @@ def work_trends(db: Session, user: User, days: int) -> list[dict]:
             PunchItem.assigned_to.in_(
                 select(ProjectMember.id).where(ProjectMember.user_id == user.id, ProjectMember.removed_at.is_(None))
             ),
-            PunchItem.status != ItemStatus.completed,
+            PunchItem.status != ItemStatus.closed,
             PunchItem.is_voided.is_(False),
         )
     )
@@ -153,6 +155,6 @@ def visible_trends(db: Session, user: User, days: int, memberships: list[Project
     by_day[end]["open"] = db.scalar(
         select(func.count())
         .select_from(PunchItem)
-        .where(scope_clause(memberships), PunchItem.is_voided.is_(False), PunchItem.status != ItemStatus.completed)
+        .where(scope_clause(memberships), PunchItem.is_voided.is_(False), PunchItem.status != ItemStatus.closed)
     )
     return [{"date": day, **point} for day, point in by_day.items()]

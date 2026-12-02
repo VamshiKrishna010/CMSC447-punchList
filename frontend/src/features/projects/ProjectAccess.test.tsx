@@ -53,7 +53,14 @@ describe('Project access boundaries', () => {
         HttpResponse.json(
           projectsFor('marcus').map((project) => ({
             ...project,
-            counts: { open: 999, in_progress: 999, completed: 999, overdue: 999, total: 2997 },
+            counts: {
+              open: 999,
+              in_progress: 999,
+              ready_for_review: 0,
+              closed: 999,
+              overdue: 999,
+              total: 2997,
+            },
           })),
         ),
       ),
@@ -86,18 +93,61 @@ describe('Project access boundaries', () => {
       );
       await screen.findByText('Membership loaded');
       expect(!!screen.queryByRole('button', { name: 'Start work' })).toBe(canUpdate);
-      expect(!!screen.queryByRole('button', { name: 'Mark completed' })).toBe(canUpdate);
-      expect(
-        screen.queryByRole('button', { name: 'Mark Ready for Review' }),
-      ).not.toBeInTheDocument();
+      expect(!!screen.queryByRole('button', { name: 'Submit for Review' })).toBe(canUpdate);
+      // Nobody can close an open item directly; it has to go through review.
+      expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     },
   );
-  it('lets only managers reopen a completed item, with a required reason', async () => {
-    const item = { ...demoItem(), status: 'completed' as const };
-    await renderSignedIn(<ItemActions projectId="P1" item={item} />, 'priya');
+  it.each([
+    ['dana', true],
+    ['priya', false],
+  ] as const)(
+    'shows Approve / Reject on a Ready for review item only to an Admin (%s)',
+    async (userId, isAdmin) => {
+      const item = { ...demoItem(), status: 'ready_for_review' as const };
+      await renderSignedIn(
+        <>
+          <ProjectPermission projectId="P1" permission="canViewProject">
+            <p>Membership loaded</p>
+          </ProjectPermission>
+          <ItemActions projectId="P1" item={item} />
+        </>,
+        userId,
+      );
+      await screen.findByText('Membership loaded');
+      expect(!!screen.queryByRole('button', { name: 'Approve' })).toBe(isAdmin);
+      expect(!!screen.queryByRole('button', { name: 'Reject' })).toBe(isAdmin);
+      expect(!!screen.queryByText('Waiting for an Admin to review this item.')).toBe(!isAdmin);
+    },
+  );
+  it('requires a reason to reject an item', async () => {
+    const item = { ...demoItem(), status: 'ready_for_review' as const };
+    await renderSignedIn(<ItemActions projectId="P1" item={item} />, 'dana');
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm reject' }));
+    expect(screen.getByText('Enter a reason for rejecting the item.')).toBeInTheDocument();
+  });
+  it('lets only an Admin reopen a closed item, with a required reason', async () => {
+    const item = { ...demoItem(), status: 'closed' as const };
+    await renderSignedIn(<ItemActions projectId="P1" item={item} />, 'dana');
     await userEvent.click(await screen.findByRole('button', { name: 'Reopen' }));
     await userEvent.click(screen.getByRole('button', { name: 'Confirm reopen' }));
     expect(screen.getByText('Enter a reason for reopening the item.')).toBeInTheDocument();
+  });
+  it('locks a closed item for a Power Collaborator', async () => {
+    const item = { ...demoItem(), status: 'closed' as const };
+    await renderSignedIn(
+      <>
+        <ProjectPermission projectId="P1" permission="canViewProject">
+          <p>Membership loaded</p>
+        </ProjectPermission>
+        <ItemActions projectId="P1" item={item} />
+      </>,
+      'priya',
+    );
+    await screen.findByText('Membership loaded');
+    expect(screen.queryByRole('button', { name: 'Reopen' })).not.toBeInTheDocument();
+    expect(screen.getByText(/only an Admin can reopen it/)).toBeInTheDocument();
   });
   it('does not mount unauthorized children', async () => {
     const child = vi.fn(() => <div>Protected content</div>);
@@ -213,7 +263,7 @@ describe('Project access boundaries', () => {
       '/projects/P1/items/i9',
     );
     expect(await screen.findByRole('button', { name: 'Start work' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Mark completed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Submit for Review' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reopen' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Assignment' })).not.toBeInTheDocument();
   });

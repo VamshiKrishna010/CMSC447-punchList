@@ -22,7 +22,7 @@ describe('Dashboard', () => {
       ['Assigned to me', '5', '/items?assignee=me&status=open,in_progress'],
       ['Overdue', '3', '/items?overdue=true'],
       ['Due soon', '1', '/items?due=soon'],
-      ['Completed this week', '0', `/items?status=completed&completed_from=${week_start}`],
+      ['Completed this week', '0', `/items?status=closed&completed_from=${week_start}`],
     ];
     for (const [label, value, href] of expected) {
       const link = card(label);

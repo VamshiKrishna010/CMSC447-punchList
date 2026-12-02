@@ -139,4 +139,6 @@ def test_migration_0004_stops_and_lists_unpinned_items(client, world, create_ite
         assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
         assert pin_id_nullable(connection)
         assert connection.execute(text("SELECT count(*) FROM punch_item")).scalar() == 2
-    assert client.get(f"/api/punch-items/{second['id']}", headers=h).json()["title"] == second["title"]
+        # The API's model is at head, so read the 0003 schema directly.
+        title = connection.execute(text("SELECT title FROM punch_item WHERE item_number = 2")).scalar()
+    assert title == second["title"]

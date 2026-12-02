@@ -36,7 +36,7 @@ export const SIGN_IN_PINS: PlanPin[] = [
   { x: 880, y: 420, number: 3, status: 'open' },
   { x: 1130, y: 250, number: 14, status: 'open', overdue: true },
   { x: 520, y: 820, number: 9, status: 'in_progress' },
-  { x: 300, y: 250, number: 12, status: 'completed' }, // only visible in the "full" view
+  { x: 300, y: 250, number: 12, status: 'closed' }, // only visible in the "full" view
 ];
 
 const PIN_SCALE = 1.5;

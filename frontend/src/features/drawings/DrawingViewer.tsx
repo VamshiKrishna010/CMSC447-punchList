@@ -171,7 +171,7 @@ function DrawingWorkspace({
       (!priority || item.priority === priority) &&
       (!assignee ||
         (assignee === 'unassigned' ? !item.assignee_id : item.assignee_id === assignee)) &&
-      (showClosed || item.status !== 'completed'),
+      (showClosed || item.status !== 'closed'),
   );
   useEffect(() => {
     const wanted = params.get('pin');
@@ -277,7 +277,8 @@ function DrawingWorkspace({
               ['', 'All statuses'],
               ['open', 'Open'],
               ['in_progress', 'In Progress'],
-              ['completed', 'Closed / Completed'],
+              ['ready_for_review', 'Ready for Review'],
+              ['closed', 'Closed'],
             ],
           },
           {
@@ -320,7 +321,7 @@ function DrawingWorkspace({
             checked={showClosed}
             onChange={(event) => setShowClosed(event.target.checked)}
           />
-          Show closed / completed
+          Show closed
         </label>
       </div>
       <div className="px-4 py-3">

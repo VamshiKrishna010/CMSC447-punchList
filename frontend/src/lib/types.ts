@@ -1,5 +1,6 @@
 // Mirrors SRS v1.0 Section 6.2. String unions, not enums (erasableSyntaxOnly).
-export type ItemStatus = 'open' | 'in_progress' | 'completed';
+// SCRUM-89: Open -> In progress -> Ready for review -> Closed (an Admin approves).
+export type ItemStatus = 'open' | 'in_progress' | 'ready_for_review' | 'closed';
 export type Priority = 'low' | 'medium' | 'high' | 'critical';
 export type ProjectRole = 'admin' | 'power_collaborator' | 'collaborator';
 export type Category =
@@ -28,7 +29,14 @@ export interface ProjectSummary {
   is_archived: boolean;
   my_role: ProjectRole;
   access?: { can_view_drawings?: boolean; can_read_reports?: boolean; can_upload_drawings?: boolean; can_reposition_pins?: boolean };
-  counts: { open: number; in_progress: number; completed: number; overdue: number; total: number };
+  counts: {
+    open: number;
+    in_progress: number;
+    ready_for_review: number; // Pending Review (SCRUM-121)
+    closed: number;
+    overdue: number;
+    total: number;
+  };
   thumbnail_url: string | null;
   updated_at: string; // ISO timestamp
 }
@@ -65,7 +73,8 @@ export interface AppNotification {
 export const STATUS_LABEL: Record<ItemStatus, string> = {
   open: 'Open',
   in_progress: 'In progress',
-  completed: 'Completed',
+  ready_for_review: 'Ready for review',
+  closed: 'Closed',
 };
 
 export const ROLE_LABEL: Record<ProjectRole, string> = {
@@ -116,7 +125,9 @@ export interface PunchItem {
   created_by: Person;
   created_at: string;
   updated_at: string;
-  completed_at: string | null;
+  submitted_at?: string | null; // last Submit for Review
+  completed_at: string | null; // when an Admin approved and closed it
+  closed_by?: Person | null;
   version: number;
   is_voided: boolean;
   void_reason: string | null;

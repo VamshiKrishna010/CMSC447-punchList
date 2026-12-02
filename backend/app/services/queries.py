@@ -7,7 +7,7 @@ from sqlalchemy import ColumnElement, Select, String, case, cast, or_, select
 
 from ..config import get_settings
 from ..errors import ApiError
-from ..models import Category, DrawingPin, ItemStatus, Priority, ProjectMember, PunchItem
+from ..models import ACTIVE_STATUSES, Category, DrawingPin, ItemStatus, Priority, ProjectMember, PunchItem
 from .dates import today
 
 PRIORITY_ORDER = case(
@@ -27,17 +27,17 @@ SORTS = {
 
 
 def overdue_clause() -> ColumnElement[bool]:
-    """BR-07: the due date has passed and the item is not Completed."""
-    return (PunchItem.due_date < today()) & (PunchItem.status != ItemStatus.completed)
+    """BR-07: the due date has passed and the work is unfinished (Open or In progress)."""
+    return (PunchItem.due_date < today()) & PunchItem.status.in_(ACTIVE_STATUSES)
 
 
 def due_soon_clause() -> ColumnElement[bool]:
-    """Due today or tomorrow and not Completed."""
+    """Due today or tomorrow and the work is unfinished."""
     now = today()
     return (
         (PunchItem.due_date >= now)
         & (PunchItem.due_date <= now + timedelta(days=1))
-        & (PunchItem.status != ItemStatus.completed)
+        & PunchItem.status.in_(ACTIVE_STATUSES)
     )
 
 
@@ -111,14 +111,12 @@ def filtered_items(
         query = query.where(overdue_clause())
     elif overdue is False:
         query = query.where(
-            or_(PunchItem.due_date.is_(None), PunchItem.due_date >= today(), PunchItem.status == ItemStatus.completed)
+            or_(PunchItem.due_date.is_(None), PunchItem.due_date >= today(), PunchItem.status.not_in(ACTIVE_STATUSES))
         )
     if due_soon:
         query = query.where(due_soon_clause())
     if completed_from:
-        query = query.where(
-            PunchItem.status == ItemStatus.completed, PunchItem.completed_at >= start_of(completed_from)
-        )
+        query = query.where(PunchItem.status == ItemStatus.closed, PunchItem.completed_at >= start_of(completed_from))
     if q and q.strip():
         text = q.strip()
         like = f"%{text.lower()}%"

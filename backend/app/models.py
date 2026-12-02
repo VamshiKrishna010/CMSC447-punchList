@@ -88,9 +88,17 @@ ROLE_KEYS = {value: key for key, value in ROLE_IDS.items()}
 
 
 class ItemStatus(StrEnum):
+    """Open -> In progress -> Ready for review -> Closed (SCRUM-89). Completed was replaced by
+    Ready for review (the assignee says the work is done) and Closed (an Admin verified it)."""
+
     open = "open"
     in_progress = "in_progress"
-    completed = "completed"
+    ready_for_review = "ready_for_review"
+    closed = "closed"
+
+
+# Unfinished work: these statuses can be overdue, due soon, and count as "open" (BR-07).
+ACTIVE_STATUSES = (ItemStatus.open, ItemStatus.in_progress)
 
 
 class Priority(StrEnum):
@@ -198,7 +206,8 @@ class JobStatus(StrEnum):
 STATUS_COLOR = {
     ItemStatus.open: "#D62828",
     ItemStatus.in_progress: "#F76707",
-    ItemStatus.completed: "#1E7B34",
+    ItemStatus.ready_for_review: "#2563EB",  # blue (SCRUM-89)
+    ItemStatus.closed: "#6B7280",  # gray (SCRUM-89)
 }
 
 
@@ -353,7 +362,9 @@ class PunchItem(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("project_member.id"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    submitted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # last Submit for Review
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # when an Admin closed it
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("project_member.id"))
     version: Mapped[int] = mapped_column(Integer, default=1)
     is_voided: Mapped[bool] = mapped_column(Boolean, default=False)
     void_reason: Mapped[str | None] = mapped_column(String(500))
@@ -361,6 +372,7 @@ class PunchItem(Base):
     pin: Mapped[DrawingPin] = relationship(lazy="joined")
     assignee: Mapped[ProjectMember | None] = relationship(foreign_keys=[assigned_to], lazy="joined")
     creator: Mapped[ProjectMember] = relationship(foreign_keys=[created_by], lazy="joined")
+    closer: Mapped[ProjectMember | None] = relationship(foreign_keys=[closed_by], lazy="joined")
 
     __table_args__ = (
         UniqueConstraint("project_id", "item_number", name="uq_item_number"),

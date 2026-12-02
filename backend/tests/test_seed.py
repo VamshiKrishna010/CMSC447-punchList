@@ -53,7 +53,7 @@ def test_seed_reset_runs_twice_and_recovers_from_unpinned_items(seed_database, t
     run(["-m", "app.seed", "--reset"], seed_database, storage)
     assert counts(seed_database) == first
     items, unpinned, version = first
-    assert items > 0 and unpinned == 0 and version == "0004"
+    assert items > 0 and unpinned == 0 and version == "0005"
 
     # A teammate's database from before 0004, holding an item the old "Remove pin" left unpinned.
     run(["-m", "alembic", "downgrade", "0003"], seed_database, storage)

@@ -35,6 +35,12 @@
   --color-done: #1e7b34;       /* Pin fill, white number (5.3:1). */
   --color-done-ink: #1e6b30;
   --color-done-wash: #e8f5ec;
+  --color-review: #2563eb;     /* Ready for review. Pin fill, white number (5.2:1). */
+  --color-review-ink: #1d4ed8;
+  --color-review-wash: #e8f0fe;
+  --color-closed: #6b7280;     /* Closed. Pin fill, white number (4.8:1). */
+  --color-closed-ink: #4b5563;
+  --color-closed-wash: #f1f2f4;
 
   --color-white: #ffffff;
   --color-black: #000000;

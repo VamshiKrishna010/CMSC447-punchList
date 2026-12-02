@@ -188,13 +188,17 @@ describe('Drawing viewer', () => {
     await user.click(screen.getByRole('button', { name: 'Save Pin' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
-  it('derives pin color from refreshed item status, and can show/hide completed pins', async () => {
+  it('derives pin color from refreshed item status, and can show/hide closed pins', async () => {
     const result = await openViewer();
     const user = userEvent.setup();
     const item = await api<{ version: number }>('/punch-items/i14');
     await api('/punch-items/i14/status', {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'completed', version: item.version }),
+      body: JSON.stringify({ status: 'ready_for_review', version: item.version }),
+    });
+    await api('/punch-items/i14/status', {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'closed', version: item.version + 1 }),
     });
     await result.client.invalidateQueries({ queryKey: ['drawing-items'] });
     await waitFor(() =>
@@ -202,9 +206,9 @@ describe('Drawing viewer', () => {
         screen.queryByRole('button', { name: /Item 14, Leaking sink trap/ }),
       ).not.toBeInTheDocument(),
     );
-    await user.click(screen.getByRole('checkbox', { name: 'Show closed / completed' }));
-    const pin = await screen.findByRole('button', { name: /Item 14,.*Completed/ });
-    expect(pin.querySelector('path')).toHaveAttribute('fill', '#16A34A');
+    await user.click(screen.getByRole('checkbox', { name: 'Show closed' }));
+    const pin = await screen.findByRole('button', { name: /Item 14,.*Closed/ });
+    expect(pin.querySelector('path')).toHaveAttribute('fill', '#6B7280');
   });
   it('ignores a drag in placement mode', async () => {
     await openViewer();
