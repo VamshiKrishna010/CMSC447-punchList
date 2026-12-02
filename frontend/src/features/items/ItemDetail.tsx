@@ -22,6 +22,7 @@ import {
 } from './api';
 import type { ItemHistoryEntry } from './api';
 import { errorCopy } from './errors';
+import { ItemPhotos } from './ItemPhotos';
 
 const inputClass = 'min-h-11 rounded-control border-[1.5px] border-field bg-paper px-3';
 
@@ -79,6 +80,14 @@ export function ItemDetail({ project, itemId }: { project: ProjectSummary; itemI
             <ItemActions projectId={project.id} item={item} />
             {item.pin && <ViewOnDrawing project={project} item={item} />}
           </section>
+          <ItemPhotos
+            key={item.id}
+            itemId={item.id}
+            photos={item.media.filter((entry) => entry.media_type === 'image')}
+            canUpload={!item.is_voided && !project.is_archived}
+            canModerate={project.my_role === 'admin' && !project.is_archived}
+            readOnly={project.is_archived}
+          />
           <AssignPanel project={project} item={item} />
           <Comments item={item} />
         </div>

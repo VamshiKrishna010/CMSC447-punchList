@@ -2,6 +2,15 @@ import { http, HttpResponse } from 'msw';
 import { assignedFor, projectsFor, users } from './data';
 import type { CurrentUser, ItemStatus, Person, ProjectRole, PunchItem } from '../lib/types';
 import { isOverdue } from '../lib/dates';
+import { setDemoProjectRole } from './projectStore';
+import { PHOTO_COUNT_LIMIT, PHOTO_SIZE_LIMIT, PHOTO_TYPES } from '../lib/itemPhotos';
+import {
+  deleteDemoPhoto,
+  getDemoPhoto,
+  photosForItem,
+  resetDemoPhotos,
+  storeDemoPhoto,
+} from './itemPhotoStorage';
 
 // Demo-only item, member, comment, history, and export state for mock mode.
 // The real rules live in the backend; these handlers mirror its main responses.
@@ -19,6 +28,12 @@ type HistoryEntry = {
   timestamp: string;
   details: Record<string, unknown> | null;
 };
+
+const assignmentsKey = 'punchlist-demo-assignments';
+
+function savedAssignments(): Record<string, string | null> {
+  return JSON.parse(sessionStorage.getItem(assignmentsKey) ?? '{}');
+}
 
 let items = new Map<string, PunchItem>();
 let comments = new Map<string, Comment[]>();
@@ -41,6 +56,7 @@ function person(userId: string, projectId: string): Person {
 }
 
 function seed() {
+  resetDemoPhotos();
   items = new Map();
   comments = new Map();
   history = new Map();
@@ -88,6 +104,13 @@ function seed() {
   try {
     for (const item of JSON.parse(sessionStorage.getItem('punchlist-demo-created-items') ?? '[]'))
       items.set(item.id, item);
+    for (const [id, assignee] of Object.entries(savedAssignments())) {
+      const item = items.get(id);
+      if (item) {
+        item.assignee_id = assignee;
+        item.assignee = assignee ? person(assignee, item.project_id) : null;
+      }
+    }
   } catch {
     /* development storage */
   }
@@ -151,9 +174,51 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
     actor: Person,
     details: Record<string, unknown> | null,
   ) =>
-    history
-      .get(item.id)!
-      .unshift({ id: ++sequence, action, actor, timestamp: new Date().toISOString(), details });
+    history.set(item.id, [
+      { id: ++sequence, action, actor, timestamp: new Date().toISOString(), details },
+      ...(history.get(item.id) ?? []),
+    ]);
+
+  const pendingPhotos = new Map<
+    string,
+    {
+      itemId: string;
+      userId: string;
+      type: string;
+      size: number;
+      expiresAt: number;
+      bytes?: ArrayBuffer;
+    }
+  >();
+  const photoResponse = (id: string, name: string, projectId: string, uploaderId?: string) => ({
+    id,
+    media_type: 'image',
+    original_name: name,
+    uploaded_by: uploaderId ? person(uploaderId, projectId) : null,
+    url: path(`/mock-item-photos/${id}`),
+  });
+
+  const memberResponse = (candidate: CurrentUser, projectId: string, role: ProjectRole) => ({
+    ...candidate,
+    id: `${projectId}-${candidate.id}`,
+    user_id: candidate.id,
+    role,
+    is_active: true,
+    invitation_pending: false,
+  });
+  const roster = (projectId: string) =>
+    users.flatMap((candidate) => {
+      const role = roleOf(candidate.id, projectId);
+      return role ? [memberResponse(candidate, projectId, role)] : [];
+    });
+  const memberAdmin = (request: Request, projectId: string) => {
+    const user = currentUser(request);
+    const project = user && projectsFor(user.id).find((entry) => entry.id === projectId);
+    if (!project) return error(404, 'not_found');
+    if (project.my_role !== 'admin') return error(403, 'forbidden');
+    if (project.is_archived) return error(409, 'project_archived');
+    return undefined;
+  };
 
   return [
     http.post(path('/projects/:projectId/punch-items'), async ({ request, params }) => {
@@ -248,7 +313,121 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       await pause();
       const { item, user, role } = itemContext(request, String(params.itemId));
       if (!user && item) return error(401, 'unauthorized');
-      return item && role ? HttpResponse.json(item) : error(404, 'not_found');
+      if (!item || !role) return error(404, 'not_found');
+      const photos = await photosForItem(item.id);
+      return HttpResponse.json({
+        ...item,
+        media_count: photos.length,
+        media: photos.map((photo) =>
+          photoResponse(photo.id, photo.name, item.project_id, photo.uploaderId),
+        ),
+      });
+    }),
+    http.post(path('/punch-items/:itemId/media/upload-url'), async ({ request, params }) => {
+      const { item, user, role } = itemContext(request, String(params.itemId));
+      if (!item || !user || !role) return error(404, 'not_found');
+      if (item.is_voided) return error(409, 'item_voided');
+      if (projectsFor(user.id).find((project) => project.id === item.project_id)?.is_archived)
+        return error(409, 'project_archived');
+      const { content_type, size_bytes } = (await request.json()) as {
+        content_type: string;
+        size_bytes: number;
+      };
+      if (!PHOTO_TYPES.includes(content_type)) return error(422, 'file_type');
+      if (!Number.isInteger(size_bytes) || size_bytes < 1 || size_bytes > PHOTO_SIZE_LIMIT)
+        return error(422, 'file_too_large');
+      if ((await photosForItem(item.id)).length >= PHOTO_COUNT_LIMIT)
+        return error(409, 'photo_limit');
+      const now = Date.now();
+      for (const [key, upload] of pendingPhotos) {
+        if (upload.expiresAt <= now) pendingPhotos.delete(key);
+      }
+      const key = crypto.randomUUID();
+      const expiresAt = now + 15 * 60_000;
+      pendingPhotos.set(key, {
+        itemId: item.id,
+        userId: user.id,
+        type: content_type,
+        size: size_bytes,
+        expiresAt,
+      });
+      return HttpResponse.json({
+        upload_url: path(`/mock-item-photos/${key}`),
+        headers: { 'Content-Type': content_type },
+        key,
+      });
+    }),
+    http.put(path('/mock-item-photos/:key'), async ({ request, params }) => {
+      const upload = pendingPhotos.get(String(params.key));
+      if (!upload || upload.expiresAt <= Date.now()) return error(404, 'not_found');
+      if (request.headers.get('Content-Type') !== upload.type) return error(422, 'file_type');
+      const bytes = await request.arrayBuffer();
+      if (bytes.byteLength !== upload.size) return error(422, 'file_type');
+      const header = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 8));
+      const signature =
+        upload.type === 'image/png' ? [137, 80, 78, 71, 13, 10, 26, 10] : [255, 216, 255];
+      if (!signature.every((byte, index) => header[index] === byte)) return error(422, 'file_type');
+      upload.bytes = bytes;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(path('/punch-items/:itemId/media'), async ({ request, params }) => {
+      const { item, user, role } = itemContext(request, String(params.itemId));
+      if (!item || !user || !role) return error(404, 'not_found');
+      if (item.is_voided) return error(409, 'item_voided');
+      if (projectsFor(user.id).find((project) => project.id === item.project_id)?.is_archived)
+        return error(409, 'project_archived');
+      const { key, file_name } = (await request.json()) as { key: string; file_name: string };
+      const upload = pendingPhotos.get(key);
+      if (
+        !upload?.bytes ||
+        upload.expiresAt <= Date.now() ||
+        upload.itemId !== item.id ||
+        upload.userId !== user.id
+      )
+        return error(409, 'upload_missing');
+      pendingPhotos.delete(key);
+      if (
+        !(await storeDemoPhoto(
+          {
+            id: key,
+            itemId: item.id,
+            name: file_name,
+            uploaderId: user.id,
+            type: upload.type,
+            bytes: upload.bytes,
+          },
+          PHOTO_COUNT_LIMIT,
+        ))
+      )
+        return error(409, 'photo_limit');
+      item.media_count = (await photosForItem(item.id)).length;
+      log(item, 'MediaAdded', person(user.id, item.project_id), { name: file_name });
+      return HttpResponse.json(photoResponse(key, file_name, item.project_id, user.id), {
+        status: 201,
+      });
+    }),
+    http.get(path('/mock-item-photos/:key'), async ({ params }) => {
+      const photo = await getDemoPhoto(String(params.key));
+      if (!photo) return error(404, 'not_found');
+      return new HttpResponse(photo.bytes, {
+        headers: { 'Content-Type': photo.type },
+      });
+    }),
+    http.delete(path('/media/:mediaId'), async ({ request, params }) => {
+      const photo = await getDemoPhoto(String(params.mediaId));
+      if (!photo) return error(404, 'not_found');
+      const { item, user, role } = itemContext(request, photo.itemId);
+      if (!item || !user || !role) return error(404, 'not_found');
+      if (projectsFor(user.id).find((project) => project.id === item.project_id)?.is_archived)
+        return error(409, 'project_archived');
+      if (role !== 'admin' && photo.uploaderId !== user.id) return error(403, 'forbidden');
+      await deleteDemoPhoto(photo.id);
+      item.media_count = (await photosForItem(item.id)).length;
+      log(item, 'MediaRemoved', person(user.id, item.project_id), {
+        media_id: photo.id,
+        name: photo.name,
+      });
+      return new HttpResponse(null, { status: 204 });
     }),
     http.patch(path('/punch-items/:itemId/status'), async ({ request, params }) => {
       await pause();
@@ -310,6 +489,13 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         return error(422, 'assignee_not_member');
       if ('assignee_id' in body) {
         item.assignee_id = body.assignee_id ?? null;
+        sessionStorage.setItem(
+          assignmentsKey,
+          JSON.stringify({
+            ...savedAssignments(),
+            [item.id]: item.assignee_id,
+          }),
+        );
         item.assignee = body.assignee_id ? person(body.assignee_id, item.project_id) : null;
       }
       if ('due_date' in body) item.due_date = body.due_date ?? null;
@@ -352,21 +538,83 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       const projectId = String(params.projectId);
       const { user, role } = context(request, projectId);
       if (!user || !role) return error(404, 'not_found');
+      return HttpResponse.json(roster(projectId));
+    }),
+    http.get(path('/users'), async ({ request }) => {
+      const user = currentUser(request);
+      if (!user) return error(401, 'unauthorized');
+      if (
+        !user.can_create_projects &&
+        !projectsFor(user.id).some((project) => project.my_role === 'admin')
+      )
+        return error(403, 'forbidden');
+      const query = new URL(request.url).searchParams.get('q')?.trim().toLowerCase() ?? '';
       return HttpResponse.json(
         users
-          .filter((candidate) => roleOf(candidate.id, projectId))
-          .map((candidate) => ({
-            id: `${projectId}-${candidate.id}`,
-            user_id: candidate.id,
-            first_name: candidate.first_name,
-            last_name: candidate.last_name,
-            email: candidate.email,
-            company: candidate.company,
-            role: roleOf(candidate.id, projectId),
-            is_active: true,
-            invitation_pending: false,
-          })),
+          .filter((entry) =>
+            `${entry.first_name} ${entry.last_name} ${entry.email}`.toLowerCase().includes(query),
+          )
+          .map((entry) => ({ ...entry, is_active: true })),
       );
+    }),
+    http.post(path('/projects/:projectId/members'), async ({ request, params }) => {
+      const projectId = String(params.projectId);
+      const denied = memberAdmin(request, projectId);
+      if (denied) return denied;
+      const { user_id, role } = (await request.json()) as { user_id: string; role: ProjectRole };
+      if (!['admin', 'power_collaborator', 'collaborator'].includes(role))
+        return error(422, 'validation');
+      const candidate = users.find((entry) => entry.id === user_id);
+      if (!candidate) return error(404, 'not_found');
+      if (roleOf(candidate.id, projectId)) return error(409, 'already_member');
+      setDemoProjectRole(candidate.id, projectId, role);
+      return HttpResponse.json(memberResponse(candidate, projectId, role), { status: 201 });
+    }),
+    http.patch(path('/projects/:projectId/members/:memberId'), async ({ request, params }) => {
+      const projectId = String(params.projectId);
+      const denied = memberAdmin(request, projectId);
+      if (denied) return denied;
+      const { role } = (await request.json()) as { role: ProjectRole };
+      if (!['admin', 'power_collaborator', 'collaborator'].includes(role))
+        return error(422, 'validation');
+      const members = roster(projectId);
+      const member = members.find((entry) => entry.id === params.memberId);
+      if (!member) return error(404, 'not_found');
+      if (
+        role !== 'admin' &&
+        member.role === 'admin' &&
+        members.filter((entry) => entry.role === 'admin').length === 1
+      )
+        return error(409, 'last_admin');
+      setDemoProjectRole(member.user_id, projectId, role);
+      return HttpResponse.json({ ...member, role });
+    }),
+    http.delete(path('/projects/:projectId/members/:memberId'), ({ request, params }) => {
+      const projectId = String(params.projectId);
+      const denied = memberAdmin(request, projectId);
+      if (denied) return denied;
+      const members = roster(projectId);
+      const member = members.find((entry) => entry.id === params.memberId);
+      if (!member) return error(404, 'not_found');
+      if (member.role === 'admin' && members.filter((entry) => entry.role === 'admin').length === 1)
+        return error(409, 'last_admin');
+      const assignments = savedAssignments();
+      for (const item of getMockItems()) {
+        if (
+          item.project_id !== projectId ||
+          item.assignee_id !== member.user_id ||
+          item.status === 'completed'
+        )
+          continue;
+        item.assignee_id = null;
+        item.assignee = null;
+        item.version++;
+        item.updated_at = new Date().toISOString();
+        assignments[item.id] = null;
+      }
+      sessionStorage.setItem(assignmentsKey, JSON.stringify(assignments));
+      setDemoProjectRole(member.user_id, projectId, null);
+      return new HttpResponse(null, { status: 204 });
     }),
     http.get(path('/projects/:projectId/exports'), async ({ request, params }) => {
       await pause();

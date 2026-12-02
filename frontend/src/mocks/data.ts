@@ -7,7 +7,7 @@ import type {
 } from '../lib/types';
 import { toISODate } from '../lib/dates';
 import { planThumbnail } from './thumbnails';
-import { mergeProjects } from './projectStore';
+import { demoProjectRole, mergeProjects } from './projectStore';
 
 export const users: CurrentUser[] = [
   {
@@ -97,7 +97,7 @@ export function projectsFor(userId: string): ProjectSummary[] {
   };
   const base = seeds.flatMap(
     ([id, name, location, is_archived, open, in_progress, completed, overdue, box], index) => {
-      const my_role = membership[userId]?.[id];
+      const my_role = demoProjectRole(userId, id, membership[userId]?.[id]);
       if (!my_role) return [];
       const own = assignedFor(userId).filter((item) => item.project_id === id);
       const visibleCounts =

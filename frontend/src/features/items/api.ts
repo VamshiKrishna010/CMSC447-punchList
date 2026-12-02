@@ -57,6 +57,19 @@ export const itemSchema = z.object({
   comment_count: z.number().int(),
 });
 export const itemListSchema = z.object({ items: z.array(itemSchema), total: z.number().int() });
+export const itemPhotoSchema = z.object({
+  id: z.string(),
+  media_type: z.enum(['image', 'video']),
+  original_name: z.string().nullable(),
+  uploaded_by: personSchema.nullable().optional(),
+  url: z.string(),
+});
+const itemDetailSchema = itemSchema.extend({ media: z.array(itemPhotoSchema).default([]) });
+const uploadUrlSchema = z.object({
+  upload_url: z.string(),
+  headers: z.record(z.string(), z.string()),
+  key: z.string(),
+});
 export const commentSchema = z.object({
   id: z.string(),
   author: personSchema,
@@ -146,7 +159,7 @@ export function useItem(itemId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: ['item', user?.id, itemId],
     enabled: !!user && !!itemId && enabled,
-    queryFn: () => api(`/punch-items/${itemId}`, {}, itemSchema),
+    queryFn: () => api(`/punch-items/${itemId}`, {}, itemDetailSchema),
     refetchInterval: 5_000,
   });
 }
@@ -228,16 +241,106 @@ export function useAddComment(itemId: string) {
   );
 }
 
-export function useChangeRole(projectId: string) {
+export function useAttachPhoto(itemId: string) {
+  return useItemMutation(itemId, async (file: File) => {
+    const route = `/punch-items/${itemId}/media`;
+    const upload = await api(
+      `${route}/upload-url`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          file_name: file.name,
+          content_type: file.type,
+          size_bytes: file.size,
+        }),
+      },
+      uploadUrlSchema,
+    );
+    const response = await fetch(upload.upload_url, {
+      method: 'PUT',
+      headers: upload.headers,
+      body: file,
+    }).catch(() => {
+      throw new Error('upload_failed');
+    });
+    if (!response.ok) throw new Error('upload_failed');
+    return api(
+      route,
+      { method: 'POST', body: JSON.stringify({ key: upload.key, file_name: file.name }) },
+      itemPhotoSchema,
+    );
+  });
+}
+
+export function useRemovePhoto(itemId: string) {
+  return useItemMutation(itemId, (photoId: string) =>
+    api(`/media/${photoId}`, { method: 'DELETE' }),
+  );
+}
+
+const directoryUserSchema = memberSchema
+  .pick({ first_name: true, last_name: true, email: true, is_active: true })
+  .extend({ id: z.string() });
+
+export function useMemberDirectory(search: string) {
+  const { user } = useAuth();
+  const params = new URLSearchParams({ q: search, limit: '50' });
+  return useQuery({
+    queryKey: ['member-directory', user?.id, search],
+    enabled: !!user,
+    queryFn: ({ signal }) => api(`/users?${params}`, { signal }, z.array(directoryUserSchema)),
+  });
+}
+
+function useMembershipMutation<T>(request: (value: T) => Promise<unknown>) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ memberId, role }: { memberId: string; role: ProjectRole }) =>
-      api(`/projects/${projectId}/members/${memberId}`, {
+    mutationFn: request,
+    onSuccess: () =>
+      Promise.all(
+        [
+          'members',
+          'projects',
+          'project-detail',
+          'project-activity',
+          'items',
+          'item',
+          'assigned',
+          'item-history',
+          'drawing-items',
+          'pin-item',
+        ].map((key) => client.invalidateQueries({ queryKey: [key] })),
+      ),
+  });
+}
+
+export function useAddMember(projectId: string) {
+  return useMembershipMutation((body: { user_id: string; role: ProjectRole }) =>
+    api(
+      `/projects/${projectId}/members`,
+      { method: 'POST', body: JSON.stringify(body) },
+      memberSchema,
+    ),
+  );
+}
+
+export function useRemoveMember(projectId: string) {
+  return useMembershipMutation((memberId: string) =>
+    api(`/projects/${projectId}/members/${memberId}`, { method: 'DELETE' }),
+  );
+}
+
+export function useChangeRole(projectId: string) {
+  return useMembershipMutation(({ memberId, role }: { memberId: string; role: ProjectRole }) =>
+    api(
+      `/projects/${projectId}/members/${memberId}`,
+      {
         method: 'PATCH',
         body: JSON.stringify({ role }),
-      }),
-    onSettled: () => client.invalidateQueries({ queryKey: ['members'] }),
-  });
+      },
+      memberSchema,
+    ),
+  );
 }
 
 export function useExports(projectId: string) {

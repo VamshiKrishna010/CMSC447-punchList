@@ -71,7 +71,7 @@ describe('Integrated projects', () => {
       'href',
       `/projects/${project.id}/drawings`,
     );
-    expect(screen.getByRole('link', { name: 'View Project Members' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Manage Project Members' })).toHaveAttribute(
       'href',
       `/projects/${project.id}/members`,
     );

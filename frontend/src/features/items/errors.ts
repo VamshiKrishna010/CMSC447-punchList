@@ -11,6 +11,12 @@ const COPY: Record<string, string> = {
   item_voided: 'This item is voided and can’t be changed.',
   project_archived: 'This project is archived and read-only.',
   forbidden: 'Your project role does not allow this action.',
+  file_type: 'Choose a valid JPEG or PNG photo.',
+  file_too_large: 'Choose a photo that is 25 MB or smaller.',
+  photo_limit: 'This item has reached the 10-photo limit.',
+  upload_missing: 'The photo upload could not be confirmed. Try again.',
+  already_member: 'This person is already on the project.',
+  user_deactivated: 'This account is deactivated.',
   last_admin: 'A project needs at least one Admin.',
   no_items: 'No items to export.',
   too_many_items: 'More than 5,000 items match. Use CSV or narrow the filters.',
@@ -18,6 +24,8 @@ const COPY: Record<string, string> = {
 };
 
 export function errorCopy(error: unknown): string {
+  if (error instanceof Error && error.message === 'upload_failed')
+    return 'Photo upload failed. Try again.';
   if (error instanceof ApiError) return COPY[error.code] ?? 'Something went wrong. Try again.';
   return 'Something went wrong. Try again.';
 }

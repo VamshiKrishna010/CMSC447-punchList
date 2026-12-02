@@ -179,7 +179,11 @@ function OverviewMembers({ project }: { project: ProjectSummary }) {
           ))}
         </ul>
       )}
-      <Button to={`/projects/${project.id}/members`}>View Project Members</Button>
+      <Button to={`/projects/${project.id}/members`}>
+        {project.my_role === 'admin' && !project.is_archived
+          ? 'Manage Project Members'
+          : 'View Project Members'}
+      </Button>
     </section>
   );
 }

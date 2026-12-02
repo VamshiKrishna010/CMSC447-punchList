@@ -9,11 +9,11 @@ import {
 } from '../features/auth/schemas';
 import { assignedSchema, projectSchema } from '../features/dashboard/api';
 import { notificationsSchema } from '../features/shell/api';
-import { assignedFor, notificationsFor, projectsFor, users } from './data';
+import { notificationsFor, projectsFor, users } from './data';
 import type { AppNotification } from '../lib/types';
 import { workTrendsSchema } from '../features/dashboard/workTrends';
 import { workTrendsFor } from './workTrends';
-import { itemHandlers, resetItemState } from './items';
+import { getMockItems, itemHandlers, resetItemState } from './items';
 import { drawingHandlers, resetDrawingState } from './drawings';
 import { projectHandlers } from './projects';
 import { resetProjectState } from './projectStore';
@@ -165,9 +165,19 @@ export const handlers = [
     if (!user) return error(401, 'unauthorized');
     const statuses = new URL(request.url).searchParams.get('status')?.split(',');
     return HttpResponse.json(
-      z
-        .array(assignedSchema)
-        .parse(assignedFor(user.id).filter((item) => !statuses || statuses.includes(item.status))),
+      z.array(assignedSchema).parse(
+        getMockItems()
+          .filter(
+            (item) =>
+              item.assignee_id === user.id &&
+              !item.is_voided &&
+              (!statuses || statuses.includes(item.status)),
+          )
+          .flatMap((item) => {
+            const project = projectsFor(user.id).find((entry) => entry.id === item.project_id);
+            return project ? [{ ...item, project_name: project.name }] : [];
+          }),
+      ),
     );
   }),
   http.get(path('/me/work-trends'), async ({ request }) => {

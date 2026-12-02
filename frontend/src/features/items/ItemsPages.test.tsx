@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+/// <reference types="node" />
+import { File as NodeFile } from 'node:buffer';
+import { describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
+import { api } from '../../lib/apiClient';
 import { renderSignedIn } from '../../test/render';
 import { ProjectItemPage, ProjectPage } from '../dashboard/WorkspacePages';
 
@@ -65,6 +68,46 @@ describe('Punch item pages', () => {
     ).toBeInTheDocument();
   });
 
+  it('lets a collaborator attach a photo and an admin see it on the same item', async () => {
+    const page = await renderSignedIn(itemRoute, 'marcus', '/projects/P1/items/i9');
+    const png = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=',
+      ),
+      (byte) => byte.charCodeAt(0),
+    );
+    // Use a native File so Node's fetch sends binary data from the jsdom file picker.
+    const photo = new NodeFile([png], 'loose-grille.png', {
+      type: 'image/png',
+    }) as unknown as File;
+    const picker = await screen.findByLabelText('Choose an issue photo');
+    const openPicker = vi.spyOn(picker, 'click');
+    await userEvent.click(screen.getByRole('button', { name: 'Attach photo' }));
+    expect(openPicker).toHaveBeenCalledOnce();
+    openPicker.mockRestore();
+    await userEvent.upload(picker, photo);
+    expect(
+      await screen.findByRole('button', { name: photo.name }, { timeout: 2500 }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: `Delete ${photo.name}` })).toBeInTheDocument();
+    page.unmount();
+    await renderSignedIn(itemRoute, 'dana', '/projects/P1/items/i9');
+    const preview = await screen.findByRole('button', { name: photo.name }, { timeout: 2500 });
+    const photoUrl = preview.querySelector('img')!.src;
+    const response = await fetch(photoUrl);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(png);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      await userEvent.click(screen.getByRole('button', { name: `Delete ${photo.name}` }));
+      expect(await screen.findByText('No photos yet.')).toBeInTheDocument();
+      expect((await fetch(photoUrl)).status).toBe(404);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it('posts a comment', async () => {
     await renderSignedIn(itemRoute, 'marcus', '/projects/P1/items/i9');
     await userEvent.type(
@@ -82,6 +125,38 @@ describe('Members and reports', () => {
     expect(await screen.findByRole('combobox', { name: 'Role for Marcus Lee' })).toHaveValue(
       'collaborator',
     );
+  });
+
+  it('adds and removes an existing account on a newly created project', async () => {
+    const login = await renderSignedIn(null, 'dana');
+    const project = await api<{ id: string }>('/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: 'New renovation',
+        description: null,
+        location: null,
+        start_date: null,
+        end_date: null,
+      }),
+    });
+    login.unmount();
+    const route = `/projects/${project.id}/members`;
+    await renderSignedIn(projectRoute('Project Members'), 'dana', route);
+    const roster = await screen.findByRole('region', { name: 'Members' });
+    expect(await within(roster).findByText('Dana Whitfield')).toBeInTheDocument();
+    expect(within(roster).queryByRole('button', { name: 'Remove Dana Whitfield' })).toBeNull();
+    const person = await screen.findByRole('combobox', { name: 'Person' });
+    await within(person).findByRole('option', { name: /Marcus Lee/ });
+    await userEvent.selectOptions(person, 'marcus');
+    await userEvent.click(screen.getByRole('button', { name: 'Add member' }));
+    const remove = await within(roster).findByRole('button', { name: 'Remove Marcus Lee' });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      await userEvent.click(remove);
+      await waitFor(() => expect(within(roster).queryByText('Marcus Lee')).not.toBeInTheDocument());
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it('shows a read-only roster to power collaborators', async () => {

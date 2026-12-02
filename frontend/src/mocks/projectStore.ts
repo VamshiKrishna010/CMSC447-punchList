@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '../lib/types';
+import type { ProjectRole, ProjectSummary } from '../lib/types';
 
 // Development-only persistence. Production membership always comes from the API.
 type Entry = {
@@ -8,6 +8,26 @@ type Entry = {
   activity: { id: number; action: string; timestamp: string }[];
 };
 const key = 'punchlist-demo-projects-v1';
+const membershipKey = 'punchlist-demo-memberships-v1';
+
+function memberships(): Record<string, ProjectRole | null> {
+  try {
+    return JSON.parse(sessionStorage.getItem(membershipKey) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
+export function demoProjectRole(userId: string, projectId: string, initial?: ProjectRole) {
+  const role = memberships()[`${projectId}:${userId}`];
+  return role === null ? undefined : (role ?? initial);
+}
+
+export function setDemoProjectRole(userId: string, projectId: string, role: ProjectRole | null) {
+  const entries = memberships();
+  entries[`${projectId}:${userId}`] = role;
+  sessionStorage.setItem(membershipKey, JSON.stringify(entries));
+}
 function read(): Record<string, Entry> {
   try {
     return JSON.parse(sessionStorage.getItem(key) ?? '{}');
@@ -18,6 +38,7 @@ function read(): Record<string, Entry> {
 export function resetProjectState() {
   try {
     sessionStorage.removeItem(key);
+    sessionStorage.removeItem(membershipKey);
   } catch {
     /* isolated tests */
   }
@@ -43,8 +64,21 @@ export function mergeProjects(userId: string, base: ProjectSummary[]): ProjectSu
   return [
     ...result,
     ...Object.values(entries)
-      .filter((entry) => entry.ownerId === userId && !base.some((p) => p.id === entry.project.id))
-      .map((entry) => entry.project),
+      .filter((entry) => entry.ownerId)
+      .flatMap(({ project, ownerId }) => {
+        const role = demoProjectRole(userId, project.id, ownerId === userId ? 'admin' : undefined);
+        if (!role) return [];
+        return [
+          {
+            ...project,
+            my_role: role,
+            access: {
+              can_view_drawings: role !== 'collaborator',
+              can_read_reports: role === 'admin',
+            },
+          },
+        ];
+      }),
   ];
 }
 export function storeProject(project: ProjectSummary, ownerId?: string) {
