@@ -12,7 +12,37 @@ npm run dev
 
 Open the URL printed by Vite. Development starts with the mock API enabled, so no backend is needed.
 
-To run against the real API instead, start the backend (see [backend/README.md](backend/README.md)) and use `npm run dev:api`. The same demo accounts are seeded by `python -m app.seed --reset`.
+To run against the real API instead, start the backend and use `npm run dev:api`. The same demo accounts are seeded by `python -m app.seed --reset`.
+
+### Backend with PostgreSQL
+
+The API uses PostgreSQL 16 from `docker-compose.yml`, so you need Docker Desktop (or Docker Engine) and Python 3.12+. First-time setup, from the repository root:
+
+macOS/Linux:
+
+```bash
+docker compose up -d
+cd backend
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+cp .env.example .env
+.venv/bin/python -m app.seed --reset
+.venv/bin/uvicorn app.main:app --reload --port 8000
+```
+
+Windows (PowerShell):
+
+```powershell
+docker compose up -d
+cd backend
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+copy .env.example .env
+.venv\Scripts\python -m app.seed --reset
+.venv\Scripts\uvicorn app.main:app --reload --port 8000
+```
+
+Use `docker compose stop` to stop the database and keep its data, or `docker compose down -v` to delete everything and start over. No Docker? [backend/README.md](backend/README.md) explains the SQLite fallback, along with migrations and running the tests on both databases.
 
 Demo sign-in:
 
@@ -48,13 +78,15 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 
 ### Still to build
 
-- [ ] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, tap-to-place to create items, drag to move pins (SRS 4.4.4, 4.5.1, 4.5.4–4.5.6). The API endpoints exist (`GET /drawings/{id}`, `POST /projects/{id}/punch-items`, `PATCH /pins/{id}`).
-- [ ] Drawing upload UI and project settings page (create/edit/archive project, companies). APIs exist.
+- [x] Drawing upload UI: Upload Drawing modal, Drawings page, and a Drawings button on Project Overview (SRS 4.4.1–4.4.3). PDF only, 100 MB limit, Admins only; verified against PostgreSQL.
+- [x] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, click-to-place pins, link/move/remove pins without deleting the item (SRS 4.4.4, 4.5.1, 4.5.4–4.5.6). Pins move through a Move action and a new click, not by dragging.
+- [x] Project create/edit/archive UI, with optional start and expected end dates.
+- [ ] Companies UI on the project settings page. The API exists.
 - [ ] Member invite / add / remove UI (the Members page only changes roles today). APIs exist.
 - [ ] Photo/video upload UI on items (SRS 4.6), markup tools (4.7), board view (4.11.6), @mention picker, comment editing, void action.
 - [ ] Annotated drawing export button in the viewer (API supports `kind: drawing_pdf`).
 - [ ] Settings page: wire profile name, password change, and email notification switches to `PATCH /me`, `POST /me/password`, and `/me/notification-preferences`.
-- [ ] Docker Compose for PostgreSQL + MinIO + API (SRS 2.3.2, 11), then test `S3Storage` against MinIO.
+- [ ] Add MinIO and the API to Docker Compose (SRS 2.3.2, 11; PostgreSQL is done), then test `S3Storage` against MinIO.
 - [ ] Move background jobs to Celery + Redis (SRS 7.3.5), or record the in-process scheduler as an accepted deviation.
 - [ ] Drawing revisions (SRS 4.4.7, Could) and the 2-minute video length check (needs ffprobe).
 - [ ] GitHub Actions CI running backend pytest/ruff and frontend build/test/lint on every PR (SRS 8.10.1).

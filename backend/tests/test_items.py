@@ -4,7 +4,8 @@ import uuid
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
 
 from app.models import ActivityHistory, Notification
 from app.services.dates import today
@@ -178,6 +179,18 @@ def test_every_change_is_recorded_with_old_and_new_values(client, world, create_
     db.rollback()
 
 
+def test_database_refuses_history_changes_even_with_raw_sql(world, create_item, db):
+    create_item(world["project"].id, world["drawing"]["id"], world["h"]["admin"])
+    assert db.scalar(select(func.count()).select_from(ActivityHistory)) > 0
+    statements = ["UPDATE activity_history SET action = 'Edited'", "DELETE FROM activity_history"]
+    if db.get_bind().dialect.name == "postgresql":  # SQLite has no TRUNCATE
+        statements.append("TRUNCATE activity_history")
+    for statement in statements:
+        with pytest.raises(DBAPIError, match="append-only"):
+            db.execute(text(statement))
+        db.rollback()
+
+
 def test_void_hides_from_default_views_but_keeps_in_history(client, world, create_item):
     h = world["h"]["admin"]
     item = create_item(world["project"].id, world["drawing"]["id"], h)
@@ -328,3 +341,39 @@ def test_completed_item_must_be_reopened_before_reassigning(client, world, creat
         item_url(item), json={"version": done["version"], "assignee_id": str(world["users"]["collab"].id)}, headers=h
     )
     assert response.status_code == 409 and response.json()["detail"]["code"] == "item_completed"
+
+
+def test_viewer_creates_item_and_pin_in_one_request(client, world, upload_drawing, db):
+    """SRS 4.5.1-4.5.3 / UC2: the drawing viewer's single POST creates the item and its pin together."""
+    url = f"/api/projects/{world['project'].id}/punch-items"
+    power, collab = world["h"]["power"], world["users"]["collab"]
+    drawing = upload_drawing(world["project"].id, world["h"]["admin"], pages=2, name="A-102")
+    pin = {"drawing_id": drawing["id"], "page_number": 2, "x": 0.75, "y": 0.125}
+    body = {
+        "title": "Missing outlet cover",
+        "category": "electrical",
+        "description": "Cover plate missing.",
+        "location": "Room 214",
+        "priority": "high",
+        "due_date": (today() + timedelta(days=3)).isoformat(),
+        "assignee_id": str(collab.id),
+        "pin": pin,
+    }
+    # A page outside the drawing is rejected before an item number is used (BR-12).
+    bad_page = client.post(url, json={**body, "pin": {**pin, "page_number": 3}}, headers=power)
+    assert bad_page.status_code == 422
+    assert client.post(url, json=body, headers=world["h"]["collab"]).status_code == 403  # UC2 alt 1a
+
+    item = client.post(url, json=body, headers=power).json()
+    assert item["item_number"] == 1 and item["status"] == "open"
+    assert item["pin"]["color"] == "#DC2626"
+    assert {k: item["pin"][k] for k in ("drawing_id", "page_number", "x", "y")} == pin
+    assert item["drawing"]["id"] == drawing["id"]
+    viewer_pins = client.get(f"/api/drawings/{drawing['id']}", headers=power).json()["pins"]
+    assert [(p["punch_item_id"], p["item_number"]) for p in viewer_pins] == [(item["id"], 1)]
+
+    created = client.get(item_url(item, "/history"), headers=power).json()[-1]
+    assert created["action"] == "Created"
+    assert created["details"]["values"]["pin"] == pin
+    notes = db.scalars(select(Notification).where(Notification.recipient_id == collab.id)).all()
+    assert [n.type.value for n in notes] == ["assigned"]

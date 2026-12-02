@@ -24,6 +24,7 @@
 !/README.md
 !/LICENSE
 !/.github/
+!/docker-compose.yml
 
 # ---------------------------------------------------------------------
 # 3. frontend/ allowlist (deny all inside, then allow known paths)

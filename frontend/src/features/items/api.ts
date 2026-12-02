@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient';
 import { useAuth } from '../auth/AuthContext';
-import type { ItemStatus, ProjectRole } from '../../lib/types';
+import type { ItemStatus, Priority, ProjectRole } from '../../lib/types';
 
 const status = z.enum(['open', 'in_progress', 'completed']);
 const role = z.enum(['admin', 'power_collaborator', 'collaborator']);
@@ -132,14 +132,22 @@ export function useProjectItems(projectId: string, filters: ItemFilters) {
   });
 }
 
+export type CreateItemBody = {
+  title: string;
+  category: (typeof categories)[number];
+  description: string | null;
+  location?: string | null;
+  priority?: Priority;
+  due_date?: string | null;
+  assignee_id?: string | null; // user id of a project member (BR-06)
+  // SRS 4.5.1: item and pin are created together in one request.
+  pin?: { drawing_id: string; page_number: number; x: number; y: number } | null;
+};
+
 export function useCreateItem(projectId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
-      title: string;
-      category: (typeof categories)[number];
-      description: string | null;
-    }) =>
+    mutationFn: (body: CreateItemBody) =>
       api(
         `/projects/${projectId}/punch-items`,
         { method: 'POST', body: JSON.stringify(body) },
@@ -147,8 +155,8 @@ export function useCreateItem(projectId: string) {
       ),
     onSuccess: () =>
       Promise.all(
-        ['items', 'drawing-items', 'projects'].map((key) =>
-          client.invalidateQueries({ queryKey: [key] }),
+        ['items', 'drawing-items', 'drawing', 'drawings', 'pin-item', 'assigned', 'projects'].map(
+          (key) => client.invalidateQueries({ queryKey: [key] }),
         ),
       ),
   });

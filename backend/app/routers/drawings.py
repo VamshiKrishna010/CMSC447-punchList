@@ -245,7 +245,7 @@ def link_pin(drawing_id: uuid.UUID, body: PinLinkIn, user: CurrentUser, db: DB):
     ctx.require_writable()
     if drawing.is_archived:
         raise ApiError(409, "drawing_archived", "This drawing is archived.")
-    item = db.scalar(select(PunchItem).where(PunchItem.id == body.punch_item_id).with_for_update())
+    item = db.scalar(select(PunchItem).where(PunchItem.id == body.punch_item_id).with_for_update(of=PunchItem))
     if not item or item.project_id != drawing.project_id or item.is_voided:
         raise ApiError(422, "pin_item_project", "Choose an active punch item in this project.")
     if body.page_number > drawing.page_count:
@@ -294,7 +294,7 @@ def link_pin(drawing_id: uuid.UUID, body: PinLinkIn, user: CurrentUser, db: DB):
 
 @router.delete("/pins/{pin_id}", status_code=204)
 def remove_pin(pin_id: uuid.UUID, user: CurrentUser, db: DB):
-    item = db.scalar(select(PunchItem).where(PunchItem.pin_id == pin_id).with_for_update())
+    item = db.scalar(select(PunchItem).where(PunchItem.pin_id == pin_id).with_for_update(of=PunchItem))
     if not item:
         raise not_found("pin")
     ctx, item = item_context(db, user, item.id)

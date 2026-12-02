@@ -105,9 +105,12 @@ def test_migration_preserves_populated_items_and_history(client, world, create_i
         config.attributes["connection"] = connection
         command.downgrade(config, "0001")
         command.upgrade(config, "head")
-        assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+        sqlite = connection.dialect.name == "sqlite"  # PostgreSQL always enforces foreign keys
+        if sqlite:
+            assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
         assert next(c for c in inspect(connection).get_columns("punch_item") if c["name"] == "pin_id")["nullable"]
         assert connection.execute(text("SELECT count(*) FROM punch_item")).scalar() == 1
         assert connection.execute(text("SELECT count(*) FROM activity_history")).scalar() >= 1
-        assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
+        if sqlite:
+            assert connection.execute(text("PRAGMA foreign_key_check")).all() == []
     assert client.get(f"/api/punch-items/{item['id']}", headers=world["h"]["admin"]).status_code == 200

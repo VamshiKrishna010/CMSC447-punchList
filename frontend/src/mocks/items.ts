@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { assignedFor, projectsFor, users } from './data';
-import type { CurrentUser, ItemStatus, Person, ProjectRole, PunchItem } from '../lib/types';
-import { isOverdue } from '../lib/dates';
+import type { Category, CurrentUser, ItemStatus, Person, Priority, ProjectRole, PunchItem } from '../lib/types';
+import { isOverdue, toISODate } from '../lib/dates';
 import { setDemoProjectRole } from './projectStore';
 import { PHOTO_COUNT_LIMIT, PHOTO_SIZE_LIMIT, PHOTO_TYPES } from '../lib/itemPhotos';
 import {
@@ -146,6 +146,19 @@ export function persistMockItemPin(
   item.updated_at = new Date().toISOString();
 }
 
+// Registered by mocks/drawings.ts, which already imports this module (avoids a cycle).
+type MockDrawing = {
+  id: string;
+  name: string;
+  project_id: string;
+  page_count: number;
+  is_archived: boolean;
+};
+let drawingLookup: (id: string) => MockDrawing | undefined = () => undefined;
+export function setMockDrawingLookup(lookup: typeof drawingLookup) {
+  drawingLookup = lookup;
+}
+
 const FORWARD: [ItemStatus, ItemStatus][] = [
   ['open', 'in_progress'],
   ['in_progress', 'completed'],
@@ -232,12 +245,43 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         projectsFor(user.id).find((p) => p.id === projectId)?.is_archived
       )
         return error(403, 'forbidden');
+      // Mirrors ItemCreateIn and services/items.py create_item: item and optional pin together.
       const body = (await request.json()) as {
-        title: string;
-        category: PunchItem['category'];
-        description?: string;
+        title?: string;
+        category?: Category;
+        description?: string | null;
+        location?: string | null;
+        priority?: Priority;
+        due_date?: string | null;
+        assignee_id?: string | null;
+        pin?: { drawing_id: string; page_number?: number; x: number; y: number } | null;
       };
-      if (!body.title?.trim() || body.title.length > 100) return error(422, 'validation');
+      const title = body.title?.trim() ?? '';
+      if (
+        !title ||
+        title.length > 100 ||
+        !body.category ||
+        (body.description?.length ?? 0) > 2000 ||
+        (body.location?.length ?? 0) > 120
+      )
+        return error(422, 'validation');
+      const drawing = body.pin ? drawingLookup(body.pin.drawing_id) : undefined;
+      if (body.pin) {
+        const page = body.pin.page_number ?? 1;
+        if (!drawing || drawing.project_id !== projectId) return error(422, 'validation');
+        if (drawing.is_archived) return error(409, 'drawing_archived');
+        if (
+          page < 1 ||
+          page > drawing.page_count ||
+          ![body.pin.x, body.pin.y].every((value) => value >= 0 && value <= 1)
+        )
+          return error(422, 'validation');
+      }
+      if (body.due_date && body.due_date < toISODate(new Date()))
+        return error(422, 'due_date_past');
+      if (body.assignee_id && !roleOf(body.assignee_id, projectId))
+        return error(422, 'assignee_not_member');
+      const due = body.due_date ?? null;
       const item: PunchItem = {
         id: crypto.randomUUID(),
         project_id: projectId,
@@ -248,16 +292,16 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
               .filter((i) => i.project_id === projectId)
               .map((i) => i.item_number),
           ) + 1,
-        title: body.title.trim(),
+        title,
         category: body.category,
-        description: body.description ?? null,
-        location: null,
+        description: body.description?.trim() || null,
+        location: body.location?.trim() || null,
         status: 'open',
-        priority: 'medium',
-        due_date: null,
-        is_overdue: false,
-        assignee_id: null,
-        assignee: null,
+        priority: body.priority ?? 'medium',
+        due_date: due,
+        is_overdue: isOverdue(due, 'open'),
+        assignee_id: body.assignee_id ?? null,
+        assignee: body.assignee_id ? person(body.assignee_id, projectId) : null,
         created_by: person(user.id, projectId),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -265,8 +309,17 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         version: 1,
         is_voided: false,
         void_reason: null,
-        pin: null,
-        drawing: null,
+        pin:
+          body.pin && drawing
+            ? {
+                id: crypto.randomUUID(),
+                drawing_id: drawing.id,
+                page_number: body.pin.page_number ?? 1,
+                x: body.pin.x,
+                y: body.pin.y,
+              }
+            : null,
+        drawing: drawing ? { id: drawing.id, name: drawing.name } : null,
         media_count: 0,
         comment_count: 0,
       };
@@ -275,6 +328,9 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       sessionStorage.setItem('punchlist-demo-created-items', JSON.stringify(saved));
       items.set(item.id, item);
       history.set(item.id, []);
+      log(item, 'Created', item.created_by, {
+        values: { item_number: item.item_number, title: item.title, pin: item.pin },
+      });
       return HttpResponse.json(item, { status: 201 });
     }),
     http.get(path('/projects/:projectId/punch-items'), async ({ request, params }) => {
