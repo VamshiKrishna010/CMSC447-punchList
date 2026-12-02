@@ -11,6 +11,7 @@ import { daysOverdue, dueLabel } from '../../lib/dates';
 import { categories, useProjectItems } from './api';
 import { CreateItemDialog } from './CreateItemDialog';
 import { projectPermissions } from '../../lib/permissions';
+import { PunchListExportDialog } from '../reports/PunchListExportDialog';
 import '../drawings/viewer.css';
 
 const selectClass = 'min-h-11 rounded-control border border-field bg-paper px-3';
@@ -39,8 +40,12 @@ export function ProjectItemsPage({ project }: { project: ProjectSummary }) {
         kicker={project.name}
         title="Punch Items"
         actions={
-          projectPermissions(project).canCreateItems &&
-          !project.is_archived && <CreateItemDialog projectId={project.id} />
+          <div className="flex flex-wrap gap-2">
+            <PunchListExportDialog key={project.id} project={project} />
+            {projectPermissions(project).canCreateItems && !project.is_archived && (
+              <CreateItemDialog projectId={project.id} />
+            )}
+          </div>
         }
       />
       <div className="mb-4 flex flex-wrap items-end gap-3">

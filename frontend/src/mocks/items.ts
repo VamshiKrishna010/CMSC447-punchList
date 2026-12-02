@@ -1,11 +1,21 @@
 import { http, HttpResponse } from 'msw';
 import { assignedFor, projectsFor, users } from './data';
-import type { Category, CurrentUser, ItemStatus, Person, Priority, ProjectRole, PunchItem } from '../lib/types';
+import type {
+  Category,
+  CurrentUser,
+  ItemStatus,
+  Person,
+  Priority,
+  ProjectRole,
+  PunchItem,
+} from '../lib/types';
 import { isOverdue, toISODate } from '../lib/dates';
 import { setDemoProjectRole } from './projectStore';
+import { createDemoReport } from './reports';
 import { PHOTO_COUNT_LIMIT, PHOTO_SIZE_LIMIT, PHOTO_TYPES } from '../lib/itemPhotos';
 import {
   deleteDemoPhoto,
+  demoPhotoCounts,
   getDemoPhoto,
   photosForItem,
   resetDemoPhotos,
@@ -363,7 +373,10 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         .sort((a, b) => a.item_number - b.item_number);
       const offset = Math.max(0, Number(query.get('offset') ?? 0));
       const limit = Math.min(500, Math.max(1, Number(query.get('limit') ?? 100)));
-      return HttpResponse.json({ items: list.slice(offset, offset + limit), total: list.length });
+      const page = list.slice(offset, offset + limit);
+      const photoCounts = await demoPhotoCounts(page.map((item) => item.id));
+      const items = page.map((item, index) => ({ ...item, media_count: photoCounts[index] }));
+      return HttpResponse.json({ items, total: list.length });
     }),
     http.get(path('/punch-items/:itemId'), async ({ request, params }) => {
       await pause();
@@ -680,20 +693,32 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
     }),
     http.post(path('/projects/:projectId/exports'), async ({ request, params }) => {
       await pause();
-      const { role } = context(request, String(params.projectId));
-      if (role !== 'admin') return error(role ? 403 : 404, role ? 'forbidden' : 'not_found');
+      const projectId = String(params.projectId);
+      const { user, role } = context(request, projectId);
+      if (!user || !role) return error(404, 'not_found');
+      if (role !== 'admin') return error(403, 'forbidden');
+      const project = projectsFor(user.id).find((entry) => entry.id === projectId)!;
       const body = (await request.json()) as { kind: string; format: string };
+      const { kind, format = 'pdf' } = body;
+      if (
+        (kind !== 'summary' && kind !== 'assignee_overdue') ||
+        (format !== 'pdf' && format !== 'csv')
+      )
+        return error(422, 'validation');
+      const projectItems = getMockItems().filter((item) => item.project_id === projectId);
+      if (!projectItems.length) return error(422, 'no_items');
+      if (projectItems.length > 5000) return error(422, 'too_many_items');
+      const createdAt = new Date().toISOString();
       const job = {
         id: `x${++sequence}`,
-        project_id: params.projectId,
-        kind: body.kind,
-        format: body.format ?? 'pdf',
+        project_id: projectId,
+        kind,
+        format,
         status: 'ready',
-        item_count: [...items.values()].filter((item) => item.project_id === params.projectId)
-          .length,
-        created_at: new Date().toISOString(),
-        download_url: `data:text/plain,${encodeURIComponent('Mock export. Run the backend for real files.')}`,
-        file_name: `${body.kind}.${body.format ?? 'pdf'}`,
+        item_count: projectItems.length,
+        created_at: createdAt,
+        download_url: await createDemoReport(project, projectItems, kind, format, createdAt),
+        file_name: `${kind}.${format}`,
         error: null,
       };
       exports.unshift(job);

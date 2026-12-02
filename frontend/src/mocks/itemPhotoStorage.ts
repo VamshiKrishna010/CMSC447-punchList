@@ -38,6 +38,19 @@ export async function photosForItem(itemId: string) {
   );
 }
 
+export async function demoPhotoCounts(itemIds: string[]) {
+  const db = await openPhotos();
+  if (!db) {
+    const counts = new Map<string, number>();
+    for (const photo of fallback.values()) {
+      counts.set(photo.itemId, (counts.get(photo.itemId) ?? 0) + 1);
+    }
+    return itemIds.map((id) => counts.get(id) ?? 0);
+  }
+  const index = db.transaction('photos').objectStore('photos').index('itemId');
+  return Promise.all(itemIds.map((id) => resultOf(index.count(id))));
+}
+
 export async function getDemoPhoto(id: string) {
   const db = await openPhotos();
   if (!db) return fallback.get(id);

@@ -61,10 +61,11 @@ export const itemPhotoSchema = z.object({
   id: z.string(),
   media_type: z.enum(['image', 'video']),
   original_name: z.string().nullable(),
+  caption: z.string().nullish(),
   uploaded_by: personSchema.nullable().optional(),
   url: z.string(),
 });
-const itemDetailSchema = itemSchema.extend({ media: z.array(itemPhotoSchema).default([]) });
+export const itemDetailSchema = itemSchema.extend({ media: z.array(itemPhotoSchema).default([]) });
 const uploadUrlSchema = z.object({
   upload_url: z.string(),
   headers: z.record(z.string(), z.string()),
