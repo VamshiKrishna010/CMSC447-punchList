@@ -27,6 +27,7 @@ export interface ProjectSummary {
   end_date?: string | null;
   location: string | null;
   is_archived: boolean;
+  status?: 'planned' | 'active' | 'on_hold' | 'completed';
   my_role: ProjectRole;
   access?: { can_view_drawings?: boolean; can_read_reports?: boolean; can_upload_drawings?: boolean; can_reposition_pins?: boolean };
   counts: {

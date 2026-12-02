@@ -12,10 +12,22 @@ import type { ProjectSummary } from '../../lib/types';
 import { useProjectWork } from '../drawings/viewerApi';
 import { isOverdue } from '../../lib/dates';
 
-export function ProjectStatusBadge({ archived }: { archived: boolean }) {
+const PROJECT_STATUS_LABEL = {
+  planned: 'Planned',
+  active: 'Active',
+  on_hold: 'On Hold',
+  completed: 'Completed',
+} as const;
+export function ProjectStatusBadge({
+  archived,
+  status = 'active',
+}: {
+  archived: boolean;
+  status?: ProjectSummary['status'];
+}) {
   return (
     <span className={`project-status ${archived ? 'is-archived' : ''}`}>
-      {archived ? 'Archived' : 'Active'}
+      {archived ? 'Archived' : PROJECT_STATUS_LABEL[status]}
     </span>
   );
 }
@@ -62,7 +74,7 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
         </div>
       )}
       <div className="project-card-meta">
-        <ProjectStatusBadge archived={project.is_archived} />
+        <ProjectStatusBadge archived={project.is_archived} status={project.status} />
         {counts && <PendingReviewLink project={project} count={counts.ready_for_review} />}
         <p>
           {!permissions.canViewMembers
@@ -104,7 +116,10 @@ export function ProjectsPage() {
             ? project.is_archived
             : status === 'open'
               ? !project.is_archived && project.counts.open > 0
-              : !project.is_archived)),
+              : !project.is_archived &&
+                (status === 'active'
+                  ? (project.status ?? 'active') === 'active'
+                  : project.status === status))),
     )
     .sort((a, b) =>
       sort === 'name' ? a.name.localeCompare(b.name) : b.updated_at.localeCompare(a.updated_at),
@@ -140,6 +155,9 @@ export function ProjectsPage() {
             onChange={(e) => filter('status', e.target.value)}
           >
             <option value="active">Active</option>
+            <option value="planned">Planned</option>
+            <option value="on_hold">On Hold</option>
+            <option value="completed">Completed</option>
             <option value="archived">Archived</option>
             <option value="all">All projects</option>
             <option value="open">With open punch items</option>

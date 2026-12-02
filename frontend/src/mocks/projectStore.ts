@@ -36,6 +36,7 @@ export function mergeProjects(userId: string, base: ProjectSummary[]): ProjectSu
           location: entries[project.id].project.location,
           start_date: entries[project.id].project.start_date,
           end_date: entries[project.id].project.end_date,
+          status: entries[project.id].project.status,
           updated_at: entries[project.id].project.updated_at,
         }
       : project,

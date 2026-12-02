@@ -19,6 +19,7 @@ import {
   useItemHistory,
   useMembers,
   useUpdateItem,
+  categories,
 } from './api';
 import type { ItemHistoryEntry } from './api';
 import { errorCopy } from './errors';
@@ -77,6 +78,7 @@ export function ItemDetail({ project, itemId }: { project: ProjectSummary; itemI
               <Fact label="Photos and videos">{item.media_count}</Fact>
             </dl>
             {item.description && <p className="mt-5 whitespace-pre-line">{item.description}</p>}
+            <EditDetails project={project} item={item} />
             <ItemActions projectId={project.id} item={item} />
             {item.pin && <ViewOnDrawing project={project} item={item} />}
           </section>
@@ -90,6 +92,129 @@ export function ItemDetail({ project, itemId }: { project: ProjectSummary; itemI
         <History itemId={item.id} />
       </div>
     </div>
+  );
+}
+
+function EditDetails({ project, item }: { project: ProjectSummary; item: PunchItem }) {
+  const { permissions } = useProjectAccess(project.id, item);
+  const allowed =
+    permissions.canCreateItems &&
+    !project.is_archived &&
+    !item.is_voided &&
+    item.status !== 'closed';
+  const update = useUpdateItem(item.id);
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(item.title);
+  const [category, setCategory] = useState(item.category);
+  const [description, setDescription] = useState(item.description ?? '');
+  const [location, setLocation] = useState(item.location ?? '');
+  const [priority, setPriority] = useState(item.priority);
+  const [feedback, setFeedback] = useState('');
+  if (!allowed) return null;
+  if (!editing)
+    return (
+      <Button
+        onClick={() => {
+          setFeedback('');
+          setEditing(true);
+        }}
+      >
+        Edit item details
+      </Button>
+    );
+  return (
+    <form
+      aria-label="Edit item details"
+      className="mt-5 grid gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!title.trim()) {
+          setFeedback('Enter a title.');
+          return;
+        }
+        update.mutate(
+          {
+            version: item.version,
+            title: title.trim(),
+            category,
+            description: description.trim() || null,
+            location: location.trim() || null,
+            priority,
+          },
+          {
+            onSuccess: () => {
+              setEditing(false);
+              setFeedback('');
+            },
+          },
+        );
+      }}
+    >
+      <label className="grid gap-1">
+        Title
+        <input
+          className={inputClass}
+          required
+          maxLength={100}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+      </label>
+      <label className="grid gap-1">
+        Category
+        <select
+          className={inputClass}
+          value={category}
+          onChange={(event) => setCategory(event.target.value as typeof category)}
+        >
+          {categories.map((value) => (
+            <option key={value} value={value}>
+              {CATEGORY_LABEL[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="grid gap-1">
+        Description
+        <textarea
+          className="min-h-24 rounded-control border border-field bg-paper p-3"
+          maxLength={2000}
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </label>
+      <label className="grid gap-1">
+        Location
+        <input
+          className={inputClass}
+          maxLength={120}
+          value={location}
+          onChange={(event) => setLocation(event.target.value)}
+        />
+      </label>
+      <label className="grid gap-1">
+        Priority
+        <select
+          className={inputClass}
+          value={priority}
+          onChange={(event) => setPriority(event.target.value as typeof priority)}
+        >
+          {Object.entries(PRIORITY_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {feedback && <FormAlert>{feedback}</FormAlert>}
+      {update.isError && <FormAlert>{errorCopy(update.error)}</FormAlert>}
+      <div className="flex gap-3">
+        <Button type="submit" variant="primary" loading={update.isPending}>
+          Save item details
+        </Button>
+        <Button onClick={() => setEditing(false)}>Cancel</Button>
+      </div>
+    </form>
   );
 }
 

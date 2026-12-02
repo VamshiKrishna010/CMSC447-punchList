@@ -140,5 +140,5 @@ tests/
 
 - Background jobs (exports, emails, reminders) run in-process (FastAPI background tasks plus an asyncio scheduler), not on Celery + Redis (SRS 7.3.5). The job functions in `services/jobs.py` and `services/exports.py` are ready to be wrapped as Celery tasks.
 - The MinIO/S3 storage adapter (`S3Storage`) is written but untested; tests and local runs use `LocalStorage`.
-- Collaborator item reads and drawing pins are restricted to assigned work on the backend as well as the frontend. The existing Completed workflow remains; independently verified Closed and Ready for Review states are not implemented.
+- Collaborator item reads and drawing pins are restricted to assigned work on the backend as well as the frontend. Ready for Review and independently verified Closed states are enforced by the backend; only project Admins approve, reject, or reopen work.
 - The workspace flag `is_system_admin` was added so a fresh install can create its first project (SRS gives project creation to Admins, who are per-project).

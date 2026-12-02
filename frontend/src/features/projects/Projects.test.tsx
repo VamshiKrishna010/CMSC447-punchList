@@ -57,6 +57,7 @@ describe('Integrated projects', () => {
     await renderSignedIn(routes, 'dana', '/projects/new');
     await userEvent.type(screen.getByRole('textbox', { name: 'Project Name' }), 'North Wing');
     await userEvent.type(screen.getByRole('textbox', { name: 'Location' }), 'Building 6');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'planned');
     fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-10-23' } });
     fireEvent.change(screen.getByLabelText('Expected End Date'), {
       target: { value: '2026-12-31' },
@@ -79,6 +80,7 @@ describe('Integrated projects', () => {
     expect(await api(`/projects/${project.id}`)).toMatchObject({
       start_date: '2026-10-23',
       end_date: '2026-12-31',
+      status: 'planned',
     });
     expect(await api(`/projects/${project.id}/drawings`)).toEqual([]);
     expect((await api<unknown[]>(`/projects/${project.id}/members`)).length).toBe(1);
@@ -88,6 +90,7 @@ describe('Integrated projects', () => {
     const name = await screen.findByRole('textbox', { name: 'Project Name' });
     await userEvent.clear(name);
     await userEvent.type(name, 'Updated Engineering');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'on_hold');
     fireEvent.change(screen.getByLabelText('Start Date'), { target: { value: '2026-11-01' } });
     fireEvent.change(screen.getByLabelText('Expected End Date'), {
       target: { value: '2026-12-01' },
@@ -98,6 +101,7 @@ describe('Integrated projects', () => {
     expect(await api('/projects/P1')).toMatchObject({
       start_date: '2026-11-01',
       end_date: '2026-12-01',
+      status: 'on_hold',
     });
     expect(
       (await api<{ id: string; name: string }[]>('/projects')).find((p) => p.id === 'P1')?.name,

@@ -34,7 +34,16 @@ export function ProjectTile({
           <p className="t-meta mt-2 line-clamp-2 text-graphite">{project.description}</p>
         )}
         <p className="t-meta mt-2 text-graphite">
-          {project.is_archived ? 'Archived' : 'Active project'}
+          {project.is_archived
+            ? 'Archived'
+            : (
+                {
+                  planned: 'Planned project',
+                  active: 'Active project',
+                  on_hold: 'On Hold project',
+                  completed: 'Completed project',
+                } as const
+              )[project.status ?? 'active']}
         </p>
         <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
           <span className="t-meta min-w-0 flex-1 truncate text-graphite">{project.location}</span>

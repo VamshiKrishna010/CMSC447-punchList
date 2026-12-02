@@ -144,6 +144,7 @@ def project_summaries(db: Session, memberships: list[ProjectMember]) -> list[Pro
                 start_date=project.start_date,
                 end_date=project.end_date,
                 is_archived=project.is_archived,
+                status=project.status,
                 my_role=member.role,
                 access=project_access(member.role),
                 counts=counts[project.id],

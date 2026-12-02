@@ -13,6 +13,7 @@ export const projectFormSchema = z
     location: z.string().max(255).nullable(),
     start_date: z.iso.date().nullable().optional(),
     end_date: z.iso.date().nullable().optional(),
+    status: z.enum(['planned', 'active', 'on_hold', 'completed']).default('active'),
   })
   .refine((value) => !value.start_date || !value.end_date || value.end_date >= value.start_date, {
     message: 'Expected end date must be on or after the start date.',

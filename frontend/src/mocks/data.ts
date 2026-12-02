@@ -145,6 +145,7 @@ export function projectsFor(userId: string): ProjectSummary[] {
           ][index],
           location,
           is_archived,
+          status: 'active' as const,
           my_role,
           access: {
             can_view_drawings: my_role !== 'collaborator' || (userId === 'marcus' && id === 'P1'),

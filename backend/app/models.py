@@ -270,6 +270,7 @@ class Project(Base):
     created_date: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active")
     next_item_number: Mapped[int] = mapped_column(Integer, default=1)
 
     companies: Mapped[list[Company]] = relationship(secondary="project_company")

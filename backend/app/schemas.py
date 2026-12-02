@@ -161,6 +161,7 @@ class ProjectSummaryOut(BaseModel):
     description: str | None = None
     location: str | None
     is_archived: bool
+    status: Literal["planned", "active", "on_hold", "completed"]
     my_role: RoleKey
     access: ProjectAccess
     counts: ProjectCounts
@@ -171,6 +172,7 @@ class ProjectSummaryOut(BaseModel):
 class ProjectIn(StrictModel):
     start_date: date | None = None
     end_date: date | None = None
+    status: Literal["planned", "active", "on_hold", "completed"] = "active"
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     location: str | None = Field(default=None, max_length=255)
@@ -180,6 +182,7 @@ class ProjectIn(StrictModel):
 class ProjectPatch(StrictModel):
     start_date: date | None = None
     end_date: date | None = None
+    status: Literal["planned", "active", "on_hold", "completed"] | None = None
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     location: str | None = Field(default=None, max_length=255)

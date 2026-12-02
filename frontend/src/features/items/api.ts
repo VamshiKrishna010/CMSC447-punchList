@@ -306,7 +306,16 @@ export function useChangeStatus(itemId: string) {
 export function useUpdateItem(itemId: string) {
   return useItemMutation(
     itemId,
-    (body: { version: number; assignee_id?: string | null; due_date?: string | null }) =>
+    (body: {
+      version: number;
+      title?: string;
+      category?: (typeof categories)[number];
+      description?: string | null;
+      location?: string | null;
+      priority?: Priority;
+      assignee_id?: string | null;
+      due_date?: string | null;
+    }) =>
       api(`/punch-items/${itemId}`, { method: 'PATCH', body: JSON.stringify(body) }, itemSchema),
   );
 }
@@ -330,6 +339,51 @@ export function useChangeRole(projectId: string) {
         body: JSON.stringify({ role }),
       }),
     onSettled: () => client.invalidateQueries({ queryKey: ['members'] }),
+  });
+}
+
+const directoryUserSchema = z.object({
+  id: z.string(),
+  first_name: z.string(),
+  last_name: z.string(),
+  email: z.string(),
+  company: z.object({ id: z.string(), name: z.string(), type: z.string() }),
+  is_active: z.boolean(),
+});
+export function useUserDirectory(query: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['user-directory', query],
+    enabled,
+    queryFn: () => api(`/users?q=${encodeURIComponent(query)}`, {}, z.array(directoryUserSchema)),
+  });
+}
+export function useAddMember(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { user_id: string; role: ProjectRole }) =>
+      api(
+        `/projects/${projectId}/members`,
+        { method: 'POST', body: JSON.stringify(body) },
+        memberSchema,
+      ),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['members'] }),
+        client.invalidateQueries({ queryKey: ['projects'] }),
+      ]),
+  });
+}
+export function useRemoveMember(projectId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (memberId: string) =>
+      api(`/projects/${projectId}/members/${memberId}`, { method: 'DELETE' }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['members'] }),
+        client.invalidateQueries({ queryKey: ['projects'] }),
+        client.invalidateQueries({ queryKey: ['items'] }),
+      ]),
   });
 }
 
