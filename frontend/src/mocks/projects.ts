@@ -28,6 +28,7 @@ export function projectHandlers({ path, currentUser, error, pause }: Deps) {
         ...body.data,
         id: crypto.randomUUID(),
         is_archived: false,
+        status: body.data.status,
         my_role: 'admin',
         access: { can_view_drawings: true, can_read_reports: true },
         counts: { open: 0, in_progress: 0, ready_for_review: 0, closed: 0, overdue: 0, total: 0 },

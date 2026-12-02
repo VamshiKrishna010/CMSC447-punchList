@@ -70,8 +70,8 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 
 ### To finish (known issues)
 
-- [ ] Frontend test `ItemsPages.test.tsx > lets a manager reassign to a project member` fails; debug the assignment save in mock mode (`src/mocks/items.ts`) or the `AssignPanel` in `ItemDetail.tsx`.
-- [ ] Re-run the full frontend suite (`npm run test:run`). The reports-page test was fixed but not re-run.
+- [x] Assignment save test passes in mock mode.
+- [x] Full frontend suite re-run with the new project status, item edit, and member controls (247 tests passing).
 - [ ] Frontend tests are timing-flaky when run in parallel on a loaded machine (MSW delay vs. the 1 s `findBy` timeout); they pass with `npx vitest run --maxWorkers=1`. Consider a longer `asyncUtilTimeout`.
 - [x] Formatting drift fixed: `ruff format --check` and `npx prettier --check .` pass, and CI enforces both.
 - [ ] The root README previously linked `README copy.md`, but `* copy.*` in `.gitignore` keeps the build spec out of git. Rename it (for example `docs/frontend-build-spec.md`) if the team wants it in the repo.
@@ -80,10 +80,12 @@ Branch `backend-baseversion` adds the backend and wires the frontend's Punch Ite
 
 - [x] Drawing upload UI: Upload Drawing modal, Drawings page, and a Drawings button on Project Overview (SRS 4.4.1–4.4.3). PDF only, 100 MB limit, Admins only; verified against PostgreSQL.
 - [x] Drawing viewer with PDF.js: zoom/pan, pages, status-colored pins, + Add Item to create an item and its pin together, and Move Pin (SRS 4.4.4, 4.5.1–4.5.6). Every item has exactly one pin (BR-01): pins can't be removed, and items can't be created without one. Pins move through a Move action and a new click, not by dragging.
-- [x] Project create/edit/archive UI, with optional start and expected end dates.
+- [x] Project create/edit/archive UI, with optional start and expected end dates and Planned, Active, On Hold, and Completed lifecycle status. Existing projects migrate to Active; archive remains a separate read-only state (SCRUM-117).
 - [ ] Companies UI on the project settings page. The API exists.
-- [ ] Member invite / add / remove UI (the Members page only changes roles today). APIs exist.
+- [x] Add existing users and remove members from the Members page (SCRUM-106). The API also supports invitations; an invitation form is still pending.
 - [x] Photo upload on items (SRS 4.6.1, 4.6.3–4.6.5, UC5): Take Photo / Choose from Library, direct-to-storage upload with progress and retry, thumbnails with a full-size view, removal by the uploader or an Admin. Also in the create-item form. HEIC shows a placeholder outside Safari (no server thumbnails yet).
+- [x] Photo rules decision (SCRUM-113): Admins and Power Collaborators may add photos to items they can view; Collaborators may add photos only to their assigned items. The uploader or a project Admin may remove a photo. Archived projects and voided items reject uploads. JPEG, PNG, and HEIC are accepted, up to 25 MB each and 10 photos per item. The backend enforces these limits and permissions.
+- [x] Edit item details from the item page (SCRUM-100): title, category, description, location, and priority. Assignment and due date remain in the adjacent Assignment form. Closed items must be reopened by an Admin before edits.
 - [ ] Video upload (SRS 4.6.2, Could), markup tools (4.7), board view (4.11.6), @mention picker, comment editing, void action.
 - [ ] Annotated drawing export button in the viewer (API supports `kind: drawing_pdf`).
 - [ ] Settings page: wire profile name, password change, and email notification switches to `PATCH /me`, `POST /me/password`, and `/me/notification-preferences`.

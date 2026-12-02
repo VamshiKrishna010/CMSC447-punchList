@@ -126,6 +126,7 @@ def test_frontend_contract_shapes(client, world, create_item):
         "description",
         "location",
         "is_archived",
+        "status",
         "my_role",
         "access",
         "counts",

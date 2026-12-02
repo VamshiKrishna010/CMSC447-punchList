@@ -12,6 +12,7 @@ export const projectSchema = z.object({
   end_date: z.iso.date().nullable().optional(),
   location: z.string().nullable(),
   is_archived: z.boolean(),
+  status: z.enum(['planned', 'active', 'on_hold', 'completed']).default('active'),
   my_role: z.enum(['admin', 'power_collaborator', 'collaborator']),
   access: z
     .object({

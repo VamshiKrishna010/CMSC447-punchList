@@ -40,9 +40,13 @@ let comments = new Map<string, Comment[]>();
 let history = new Map<string, HistoryEntry[]>();
 let exports: Record<string, unknown>[] = [];
 let sequence = 0;
+let memberChanges = new Map<string, ProjectRole | null>();
 
-const roleOf = (userId: string, projectId: string): ProjectRole | undefined =>
-  projectsFor(userId).find((project) => project.id === projectId)?.my_role;
+const roleOf = (userId: string, projectId: string): ProjectRole | undefined => {
+  const key = `${projectId}:${userId}`;
+  if (memberChanges.has(key)) return memberChanges.get(key) ?? undefined;
+  return projectsFor(userId).find((project) => project.id === projectId)?.my_role;
+};
 
 function person(userId: string, projectId: string): Person {
   const user = users.find((candidate) => candidate.id === userId)!;
@@ -56,6 +60,7 @@ function person(userId: string, projectId: string): Person {
 }
 
 function seed() {
+  memberChanges = new Map();
   items = new Map();
   media = new Map();
   pendingMedia = new Map();
@@ -432,11 +437,17 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
       if (role === 'collaborator') return error(403, 'forbidden');
       const body = (await request.json()) as {
         version: number;
+        title?: string;
+        category?: Category;
+        description?: string | null;
+        location?: string | null;
+        priority?: Priority;
         assignee_id?: string | null;
         due_date?: string | null;
       };
       if (body.version !== item.version) return error(409, 'version_conflict');
       if (item.status === 'closed') return error(409, 'item_closed');
+      if ('title' in body && !body.title?.trim()) return error(422, 'validation');
       if (body.assignee_id && !roleOf(body.assignee_id, item.project_id))
         return error(422, 'assignee_not_member');
       if ('assignee_id' in body) {
@@ -444,9 +455,24 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         item.assignee = body.assignee_id ? person(body.assignee_id, item.project_id) : null;
       }
       if ('due_date' in body) item.due_date = body.due_date ?? null;
+      for (const field of ['title', 'category', 'description', 'location', 'priority'] as const) {
+        if (field in body && body[field] !== undefined)
+          Object.assign(item, { [field]: body[field] });
+      }
       item.is_overdue = isOverdue(item.due_date, item.status);
       item.version += 1;
-      log(item, 'Assigned', person(user.id, item.project_id), null);
+      log(
+        item,
+        'title' in body ||
+          'category' in body ||
+          'description' in body ||
+          'location' in body ||
+          'priority' in body
+          ? 'Edited'
+          : 'Assigned',
+        person(user.id, item.project_id),
+        null,
+      );
       return HttpResponse.json(item);
     }),
     http.get(path('/punch-items/:itemId/comments'), async ({ request, params }) => {
@@ -608,6 +634,70 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
         media_id: record.id,
         name: record.original_name,
       });
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get(path('/users'), async ({ request }) => {
+      const user = currentUser(request);
+      if (!user) return error(401, 'unauthorized');
+      if (!user.can_create_projects) return error(403, 'forbidden');
+      const q = new URL(request.url).searchParams.get('q')?.toLowerCase() ?? '';
+      return HttpResponse.json(
+        users
+          .filter((candidate) =>
+            `${candidate.first_name} ${candidate.last_name} ${candidate.email}`
+              .toLowerCase()
+              .includes(q),
+          )
+          .map((candidate) => ({ ...candidate, is_active: true })),
+      );
+    }),
+    http.post(path('/projects/:projectId/members'), async ({ request, params }) => {
+      const projectId = String(params.projectId);
+      const { role } = context(request, projectId);
+      if (role !== 'admin') return error(role ? 403 : 404, role ? 'forbidden' : 'not_found');
+      const body = (await request.json()) as { user_id: string; role: ProjectRole };
+      const target = users.find((candidate) => candidate.id === body.user_id);
+      if (!target) return error(404, 'not_found');
+      if (roleOf(target.id, projectId)) return error(409, 'member_exists');
+      memberChanges.set(`${projectId}:${target.id}`, body.role);
+      return HttpResponse.json(
+        {
+          id: `${projectId}-${target.id}`,
+          user_id: target.id,
+          first_name: target.first_name,
+          last_name: target.last_name,
+          email: target.email,
+          company: target.company,
+          role: body.role,
+          is_active: true,
+          invitation_pending: false,
+        },
+        { status: 201 },
+      );
+    }),
+    http.delete(path('/projects/:projectId/members/:memberId'), async ({ request, params }) => {
+      const projectId = String(params.projectId);
+      const { role } = context(request, projectId);
+      if (role !== 'admin') return error(role ? 403 : 404, role ? 'forbidden' : 'not_found');
+      const memberId = String(params.memberId);
+      const target = users.find((candidate) => `${projectId}-${candidate.id}` === memberId);
+      if (!target || !roleOf(target.id, projectId)) return error(404, 'not_found');
+      if (
+        roleOf(target.id, projectId) === 'admin' &&
+        users.filter((candidate) => roleOf(candidate.id, projectId) === 'admin').length <= 1
+      )
+        return error(409, 'last_admin');
+      memberChanges.set(`${projectId}:${target.id}`, null);
+      for (const item of items.values())
+        if (
+          item.project_id === projectId &&
+          item.assignee_id === target.id &&
+          item.status !== 'closed'
+        ) {
+          item.assignee_id = null;
+          item.assignee = null;
+          item.version += 1;
+        }
       return new HttpResponse(null, { status: 204 });
     }),
     http.get(path('/projects/:projectId/members'), async ({ request, params }) => {

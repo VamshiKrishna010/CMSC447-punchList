@@ -16,6 +16,7 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
   const [location, setLocation] = useState(project?.location ?? '');
   const [startDate, setStartDate] = useState(project?.start_date ?? '');
   const [endDate, setEndDate] = useState(project?.end_date ?? '');
+  const [status, setStatus] = useState(project?.status ?? 'active');
   const [feedback, setFeedback] = useState('');
   const [success, setSuccess] = useState(false);
   const busy = useRef(false);
@@ -34,6 +35,7 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
           location: location.trim() || null,
           start_date: startDate || null,
           end_date: endDate || null,
+          status,
         });
         if (!result.success) {
           setFeedback(result.error.issues[0].message);
@@ -116,20 +118,18 @@ export function ProjectForm({ project }: { project?: ProjectSummary }) {
         Status
         <select
           className={inputClass}
-          disabled
-          value={project?.is_archived ? 'archived' : 'active'}
-          aria-describedby="project-schedule-note"
+          disabled={save.isPending || project?.is_archived}
+          value={status}
+          onChange={(event) => setStatus(event.target.value as typeof status)}
         >
           <option value="active">Active</option>
-          <option value="planned">Planned (unavailable)</option>
-          <option value="on_hold">On Hold (unavailable)</option>
-          <option value="completed">Completed (unavailable)</option>
-          <option value="archived">Archived</option>
+          <option value="planned">Planned</option>
+          <option value="on_hold">On Hold</option>
+          <option value="completed">Completed</option>
         </select>
       </label>
       <p id="project-schedule-note" className="t-meta text-graphite">
-        Dates are optional. Projects currently support Active or Archived; new projects start
-        Active.
+        Dates are optional. Expected end date must be on or after the start date.
       </p>
       {project?.is_archived && (
         <FormAlert tone="info">This archived project is read-only.</FormAlert>

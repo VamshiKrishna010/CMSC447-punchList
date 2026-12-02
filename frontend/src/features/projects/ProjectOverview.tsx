@@ -26,7 +26,7 @@ export function ProjectOverview({ project }: { project: ProjectSummary }) {
           Project created successfully.
         </p>
       )}
-      <ProjectStatusBadge archived={project.is_archived} />
+      <ProjectStatusBadge archived={project.is_archived} status={project.status} />
       {detail.isPending ? (
         <p role="status">Loading project details…</p>
       ) : detail.isError ? (

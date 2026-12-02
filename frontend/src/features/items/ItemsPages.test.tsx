@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { renderSignedIn } from '../../test/render';
@@ -17,6 +17,18 @@ const itemRoute = (
 );
 
 describe('Punch item pages', () => {
+  it('edits item details and shows the saved title', async () => {
+    await renderSignedIn(itemRoute, 'dana', '/projects/P1/items/i14');
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit item details' }));
+    const form = screen.getByRole('form', { name: 'Edit item details' });
+    const title = within(form).getByRole('textbox', { name: 'Title' });
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Replaced sink trap');
+    await userEvent.selectOptions(within(form).getByRole('combobox', { name: 'Priority' }), 'high');
+    await userEvent.click(within(form).getByRole('button', { name: 'Save item details' }));
+    expect(await screen.findByRole('heading', { name: /Replaced sink trap/ })).toBeInTheDocument();
+    expect(screen.getByText('High')).toBeInTheDocument();
+  });
   it.each(['dana', 'priya'])(
     'sends %s to the Drawings page to add items, since every item needs a pin (BR-01)',
     async (userId) => {
@@ -151,6 +163,19 @@ describe('Punch item pages', () => {
 });
 
 describe('Members and reports', () => {
+  it('adds and removes an existing member with confirmation', async () => {
+    await renderSignedIn(projectRoute('Project Members'), 'dana', '/projects/P1/members');
+    await screen.findByText('Marcus Lee');
+    const form = screen.getByRole('form', { name: 'Add project member' });
+    await userEvent.type(within(form).getByRole('textbox', { name: 'Search people' }), 'nora');
+    await within(form).findByRole('option', { name: /Nora Quinn/ });
+    await userEvent.selectOptions(within(form).getByRole('combobox', { name: 'Person' }), 'nora');
+    await userEvent.click(within(form).getByRole('button', { name: 'Add member' }));
+    expect(await screen.findByText('Nora Quinn')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove' }).at(-1)!);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm remove' }));
+    await waitFor(() => expect(screen.queryByText('Nora Quinn')).not.toBeInTheDocument());
+  });
   it('shows role controls to project admins', async () => {
     await renderSignedIn(projectRoute('Project Members'), 'dana', '/projects/P1/members');
     expect(await screen.findByRole('combobox', { name: 'Role for Marcus Lee' })).toHaveValue(

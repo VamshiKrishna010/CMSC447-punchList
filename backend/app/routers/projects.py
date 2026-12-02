@@ -83,6 +83,7 @@ def create_project(body: ProjectIn, user: CurrentUser, db: DB):
         location=body.location,
         start_date=body.start_date,
         end_date=body.end_date,
+        status=body.status,
     )
     db.add(project)
     db.flush()
@@ -120,12 +121,15 @@ def update_project(project_id: uuid.UUID, body: ProjectPatch, user: CurrentUser,
         "location": project.location,
         "start_date": project.start_date,
         "end_date": project.end_date,
+        "status": project.status,
     }
     if "company_ids" in data:
         _set_companies(db, project, data.pop("company_ids") or [])
     for field, value in data.items():
         if field == "name" and value is None:
             raise ApiError(422, "validation", "A project needs a name.")
+        if field == "status" and value is None:
+            raise ApiError(422, "validation", "Choose a project status.")
         setattr(project, field, value)
     changed = activity.changes(before, {key: getattr(project, key) for key in before})
     if changed:
