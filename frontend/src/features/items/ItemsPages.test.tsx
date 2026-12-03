@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { PDFDocument } from 'pdf-lib';
 import { Route, Routes } from 'react-router-dom';
 import { renderSignedIn } from '../../test/render';
 import { ProjectItemPage, ProjectPage } from '../dashboard/WorkspacePages';
@@ -193,7 +194,26 @@ describe('Members and reports', () => {
     await renderSignedIn(projectRoute('Reports'), 'dana', '/projects/P1/reports');
     await userEvent.click(await screen.findByRole('radio', { name: 'CSV' }));
     await userEvent.click(screen.getAllByRole('button', { name: 'Generate CSV' })[0]);
-    expect(await screen.findByRole('link', { name: 'Download' })).toBeInTheDocument();
+    const csvLink = await screen.findByRole('link', { name: 'Download' });
+    expect(csvLink).toHaveAttribute('download', 'summary.csv');
+    const csvUrl = csvLink.getAttribute('href')!;
+    expect(csvUrl).toMatch(/^data:text\/csv/);
+    const csv = decodeURIComponent(csvUrl.slice(csvUrl.indexOf(',') + 1));
+    expect(csv).toContain('Leaking sink trap under lab sink');
+    expect(csv).toContain('Percent closed');
+    expect(csv).not.toContain('Mock export');
     expect(screen.getByText('Punch List Summary (CSV)')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('radio', { name: 'PDF' }));
+    const overdue = screen.getByRole('heading', { name: 'Assignee / Overdue' }).closest('section')!;
+    await userEvent.click(within(overdue).getByRole('button', { name: 'Generate PDF' }));
+    const pdfRow = (await screen.findByText('Assignee / Overdue (PDF)')).closest('li')!;
+    const pdfLink = within(pdfRow).getByRole('link', { name: 'Download' });
+    expect(pdfLink).toHaveAttribute('download', 'assignee_overdue.pdf');
+    const pdfUrl = pdfLink.getAttribute('href')!;
+    expect(pdfUrl).toMatch(/^data:application\/pdf;base64,/);
+    const pdf = await PDFDocument.load(pdfUrl);
+    expect(pdf.getTitle()).toBe('Assignee / Overdue');
+    expect(pdf.getPageCount()).toBeGreaterThan(0);
   });
 });

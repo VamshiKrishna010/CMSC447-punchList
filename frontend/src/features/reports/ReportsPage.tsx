@@ -7,6 +7,7 @@ import type { ProjectSummary } from '../../lib/types';
 import { useExports, useStartExport } from '../items/api';
 import type { ExportJob } from '../items/api';
 import { errorCopy } from '../items/errors';
+import { PunchListExportDialog } from './PunchListExportDialog';
 
 const REPORTS: Record<
   Exclude<ExportJob['kind'], 'drawing_pdf'>,
@@ -57,12 +58,16 @@ export function ReportsPage({ project }: { project: ProjectSummary }) {
           <section key={kind} className="rounded-tile border border-rule bg-paper p-5">
             <h2 className="t-strong">{report.title}</h2>
             <p className="t-meta mt-2 mb-4 text-graphite">{report.description}</p>
-            <Button
-              loading={start.isPending && start.variables?.kind === kind}
-              onClick={() => start.mutate({ kind: kind as ExportJob['kind'], format })}
-            >
-              Generate {format.toUpperCase()}
-            </Button>
+            {kind === 'summary' && format === 'pdf' && project.my_role === 'admin' ? (
+              <PunchListExportDialog project={project} buttonLabel="Generate PDF" />
+            ) : (
+              <Button
+                loading={start.isPending && start.variables?.kind === kind}
+                onClick={() => start.mutate({ kind: kind as ExportJob['kind'], format })}
+              >
+                Generate {format.toUpperCase()}
+              </Button>
+            )}
           </section>
         ))}
       </div>
@@ -98,6 +103,7 @@ export function ReportsPage({ project }: { project: ProjectSummary }) {
                   <a
                     className="font-semibold underline underline-offset-[3px]"
                     href={job.download_url}
+                    download={job.file_name ?? undefined}
                   >
                     Download
                   </a>

@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { assignedFor, projectsFor, users } from './data';
 import type { CurrentUser, ItemStatus, Person, ProjectRole, PunchItem } from '../lib/types';
 import { isOverdue, toISODate } from '../lib/dates';
+import { createDemoReport } from './reports';
 import type { Category, Priority } from '../lib/types';
 
 // Demo-only item, member, comment, history, and export state for mock mode.
@@ -729,20 +730,33 @@ export function itemHandlers({ path, currentUser, error, pause }: Deps) {
     }),
     http.post(path('/projects/:projectId/exports'), async ({ request, params }) => {
       await pause();
-      const { role } = context(request, String(params.projectId));
-      if (role !== 'admin') return error(role ? 403 : 404, role ? 'forbidden' : 'not_found');
+      const projectId = String(params.projectId);
+      const { user, role } = context(request, projectId);
+      if (!user || !role) return error(404, 'not_found');
+      if (role !== 'admin') return error(403, 'forbidden');
+      const project = projectsFor(user.id).find((entry) => entry.id === projectId)!;
       const body = (await request.json()) as { kind: string; format: string };
+      const { kind, format = 'pdf' } = body;
+      if (
+        (kind !== 'summary' && kind !== 'assignee_overdue') ||
+        (format !== 'pdf' && format !== 'csv')
+      )
+        return error(422, 'validation');
+      const projectItems = getMockItems().filter((item) => item.project_id === projectId);
+      if (!projectItems.length) return error(422, 'no_items');
+      if (projectItems.length > 5000) return error(422, 'too_many_items');
+      const createdAt = new Date().toISOString();
+      // Demo mode builds a real CSV/PDF in the browser so downloads open.
       const job = {
         id: `x${++sequence}`,
-        project_id: params.projectId,
-        kind: body.kind,
-        format: body.format ?? 'pdf',
+        project_id: projectId,
+        kind,
+        format,
         status: 'ready',
-        item_count: [...items.values()].filter((item) => item.project_id === params.projectId)
-          .length,
-        created_at: new Date().toISOString(),
-        download_url: `data:text/plain,${encodeURIComponent('Mock export. Run the backend for real files.')}`,
-        file_name: `${body.kind}.${body.format ?? 'pdf'}`,
+        item_count: projectItems.length,
+        created_at: createdAt,
+        download_url: await createDemoReport(project, projectItems, kind, format, createdAt),
+        file_name: `${kind}.${format}`,
         error: null,
       };
       exports.unshift(job);
