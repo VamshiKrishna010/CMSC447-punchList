@@ -61,7 +61,9 @@ export function PunchListExportDialog({
   if (project.my_role !== 'admin') return null;
   const items = list.data ?? [];
   const buildings = active
-    ? [...new Set(items.map((item) => reportBuilding(active, item)).filter(Boolean))].sort()
+    ? [...new Set(items.map((item) => reportBuilding(active, item)).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b),
+      )
     : [];
   const assignees = new Map(
     items.flatMap((item) =>

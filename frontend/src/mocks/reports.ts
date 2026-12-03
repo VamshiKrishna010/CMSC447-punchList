@@ -35,7 +35,11 @@ function summary(items: PunchItem[]): Section[] {
         ['Voided', items.length - active.length],
       ],
     },
-    { title: 'Categories', headers: ['Category', 'Count'], rows: [...categories].sort() },
+    {
+      title: 'Categories',
+      headers: ['Category', 'Count'],
+      rows: [...categories].sort(([a], [b]) => a.localeCompare(b)),
+    },
     {
       title: 'Punch items',
       headers: [
