@@ -70,6 +70,7 @@ export const mediaSchema = z.object({
   uploaded_by: personSchema,
 });
 export type ItemMedia = z.infer<typeof mediaSchema>;
+export const itemDetailSchema = itemSchema.extend({ media: z.array(mediaSchema).default([]) });
 export const commentSchema = z.object({
   id: z.string(),
   author: personSchema,
